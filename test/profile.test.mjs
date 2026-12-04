@@ -14,7 +14,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { create, list } from "tar";
+import { createSync, listSync } from "tar";
 import { buildProgram } from "../bin/netsuite-cli.mjs";
 
 const binary = fileURLToPath(new URL("../bin/netsuite-cli.mjs", import.meta.url));
@@ -44,7 +44,7 @@ const seedProfile = (home, { session = true, loginCookies = false } = {}) => {
 
 const membersOf = (archive) => {
 	const members = [];
-	list({ file: archive, sync: true, onReadEntry: (entry) => members.push(entry.path) });
+	listSync({ file: archive, onEntry: (entry) => members.push(entry.path) });
 	return members;
 };
 
@@ -275,7 +275,7 @@ test("the import refuses an archive that is not a profile archive", () => {
 	const home = temporaryHome();
 	const archive = join(home, "foreign.tar.gz");
 	writeFileSync(join(home, "notes.txt"), "hello");
-	create({ gzip: true, file: archive, cwd: home, sync: true }, ["notes.txt"]);
+	createSync({ gzip: true, file: archive, cwd: home }, ["notes.txt"]);
 
 	const result = runIn(home, "profile", "import", archive);
 
