@@ -185,7 +185,7 @@ Rol (IT)         2.6   separate balance 2026-06-26 → 2027-06-30
 
 ### `vacations create`
 
-Files a real approval request for a date range. `--start` and `--type` are required; `--end` defaults to `--start`. The leave type is matched case-insensitively by substring against `Annual Leave`, `Bank Holiday`, `Sick Leave`, `Special Leave`, `Training`, `Unpaid Leave`, `Open Source Leave`, `Event Leave`, `Study Leave` and `Other Leave`. The reference defaults to the type and the dates.
+Files a real approval request for a date range. `--start` and `--type` are required; `--end` defaults to `--start`. The leave type is matched by substring, ignoring case and accents, against `Adoptive Leave`, `Annual Leave`, `Bank Holiday`, `Jury Service`, `Long Service Leave`, `Marriage Leave`, `Maternity`, `Parental Leave`, `Paternity`, `Sabbatical Paid`, `Sick Leave`, `Special Leave`, `Training`, `Unpaid Leave`, `Open Source Leave`, `Compassionate Leave`, `Conference Allowance Days`, `Event Leave`, `Study Leave`, `Carers Leave`, `Ex-Festività (IT)`, `Rol (IT)` and `Sabbatical Unpaid`. A number is taken as the leave type id, so a type missing from this list can still be filed (`--type 251`). The reference defaults to the type and the dates.
 
 ```bash
 netsuite-cli vacations create --start 2027-01-11 --end 2027-01-15 --type "Annual Leave" --memo "Family holiday"
