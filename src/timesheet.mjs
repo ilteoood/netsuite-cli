@@ -70,7 +70,7 @@ const assertEveryEntryHasMemo = (entries) => {
 const assertWeekEditable = ({ timesheetId, alreadySubmitted }) => {
 	if (alreadySubmitted) {
 		throw new NetsuiteError(
-			`Timesheet ${timesheetId} is already submitted. Retract it in NetSuite before filling it again.`,
+			`Timesheet ${timesheetId} is already submitted. Retract it with \`netsuite-cli timesheet retract\` before filling it again.`,
 		);
 	}
 };
@@ -214,4 +214,29 @@ export const submitTimesheet = async (client, weekStart) => {
 	assertEveryEntryHasMemo(existingEntries);
 	await submitWeek(client, timesheetId);
 	return { ...report, alreadySubmitted: false };
+};
+
+const retractWeek = async (client, timesheetId) => {
+	try {
+		const payload = await client.request(`${TIMESHEET_PATH}/${timesheetId}/@retract`, { method: "POST", body: {} });
+		if (payload?.result?.success === false) {
+			throw new NetsuiteError(
+				`NetSuite refused to retract timesheet ${timesheetId}: ${JSON.stringify(payload).slice(0, 400)}`,
+			);
+		}
+	} catch (error) {
+		if (!(error instanceof NetsuiteError) || error.status !== 400) throw error;
+		throw new NetsuiteError(
+			`NetSuite refused to retract timesheet ${timesheetId}; a week retracts only while its hours are pending approval.`,
+			{ status: error.status, detail: error.detail },
+		);
+	}
+};
+
+export const retractTimesheet = async (client, weekStart) => {
+	const { timesheetId, alreadySubmitted, existingEntries } = await readWeek(client, weekStart);
+	const report = { weekStart, timesheetId, totalMinutes: totalMinutesOf(existingEntries) };
+	if (!alreadySubmitted) return { ...report, alreadyOpen: true };
+	await retractWeek(client, timesheetId);
+	return { ...report, alreadyOpen: false };
 };

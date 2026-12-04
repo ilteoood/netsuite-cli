@@ -78,6 +78,7 @@ The next sign-in needs `netsuite-cli login <url>` again from a fresh profile, be
 | `timesheet fill`    | Fill a week of the timesheet with one project      |
 | `timesheet add`     | Add one row to the timesheet of a date             |
 | `timesheet submit`  | Submit one week of the timesheet for approval      |
+| `timesheet retract` | Retract one week so its hours can be filled again  |
 | `profile export`    | Export the login browser profile                   |
 | `profile import`    | Import a browser profile archive                   |
 
@@ -285,6 +286,20 @@ netsuite-cli timesheet submit --week 2026-11-23
 ```text
 Submitted 40:00 in the week of 2026-11-23
 ```
+
+### `timesheet retract`
+
+Retracts one week of the timesheet so its hours can be filled again, which is what a month-end timesheet needs when it is submitted mid-week and completed for the rest of the month. `--week` takes the Monday of the week and defaults to the current week. A week that is not submitted is reported and left alone, so running the command twice is safe. The retracted week keeps its entries, so filling it again takes `--force`.
+
+```bash
+netsuite-cli timesheet retract --week 2026-11-23
+```
+
+```text
+Retracted 40:00 in the week of 2026-11-23
+```
+
+NetSuite retracts a timesheet only while its hours are pending approval. Once they are approved the week is reopened by the approver who rejects it, and the command exits 2 with the reason NetSuite returns instead of forcing anything.
 
 ### `profile export`
 
