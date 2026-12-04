@@ -17,15 +17,15 @@
 	"dependencies": {
 		"commander": "^15.1.0",
 		"date-fns": "^4.4.0",
-		"puppeteer": "^25.19.0",
-		"tar": "^8.0.3"
+		"puppeteer": "^26.0.0",
+		"tar": "^8.1.2"
 	},
 	"files": [
 		"bin",
 		"src"
 	],
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.9"
+		"@biomejs/biome": "^2.6.10"
 	},
 	"allowScripts": {
 		"puppeteer": true
