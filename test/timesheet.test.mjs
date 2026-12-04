@@ -582,6 +582,27 @@ test("submitTimesheet refuses a week that holds an entry without a memo", async 
 	assert.deepStrictEqual(writes(client), []);
 });
 
+test("submitTimesheet submits a week whose only entries without a memo are approved absences", async () => {
+	const absence = entryRow({
+		id: "503",
+		entrydate: "2026-11-18",
+		hours: "8",
+		memo: undefined,
+		customer: "3156",
+		item: "85",
+		casetaskevent: undefined,
+		approvalstatus: "3",
+	});
+	const client = clientWith({ entries: [entryRow(), absence] });
+
+	const report = await submitTimesheet(client, weekStart);
+
+	assert.equal(report.alreadySubmitted, false);
+	assert.deepStrictEqual(writes(client), [
+		{ path: "/services/rest/record/v1/timesheet/900/@submit", method: "POST", body: {} },
+	]);
+});
+
 test("submitTimesheet refuses a week where several timesheets are visible", async () => {
 	const client = clientWith({
 		timesheets: [

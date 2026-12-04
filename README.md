@@ -277,7 +277,7 @@ If a row for the same date, project and task already exists with different hours
 
 ### `timesheet submit`
 
-Submits one week of the timesheet for approval, whatever wrote its entries. `--week` takes the Monday of the week and defaults to the current week. It refuses a week with no entries and a week with an entry that has no memo, because NetSuite rejects those. A week that is already submitted is reported and left alone, so running the command twice is safe.
+Submits one week of the timesheet for approval, whatever wrote its entries. `--week` takes the Monday of the week and defaults to the current week. It refuses a week with no entries and a week with an entry that has no memo, because NetSuite rejects those. Approved entries are the exception: NetSuite pre-fills approved leave and bank holidays as approved entries without a memo, and accepts the week with them. A week that is already submitted is reported and left alone, so running the command twice is safe.
 
 ```bash
 netsuite-cli timesheet submit --week 2026-11-23
@@ -342,7 +342,7 @@ An archive that was not produced by this CLI is refused. A profile that is alrea
 - `--dry-run` prints the plan and writes nothing.
 - `timesheet fill` refuses to change or remove existing hours unless `--force` is given; nothing is written in that case.
 - Weeks with approved time entries cannot be changed, even with `--force`.
-- `timesheet submit` requires a memo on every entry of the week before NetSuite accepts the submission. `timesheet fill` and `timesheet add` store the task name as the memo unless `--memo` is given, and refuse an empty `--memo`.
+- `timesheet submit` requires a memo on every entry of the week that is not already approved before NetSuite accepts the submission; approved leave and bank holidays need none. `timesheet fill` and `timesheet add` store the task name as the memo unless `--memo` is given, and refuse an empty `--memo`.
 - `vacations create` files a real approval request and refuses to create a range that overlaps any existing non-cancelled vacation of the employee. An end date before the start date is rejected.
 - `--json` must be a global flag, before the resource. Commands print a JSON array or object instead of a table or a sentence.
 - `--clear` stands alone: it removes the cache and exits, and cannot be combined with a command.
