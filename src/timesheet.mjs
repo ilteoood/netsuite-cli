@@ -59,8 +59,10 @@ const assertForced = ({ replace, remove }, force) => {
 	);
 };
 
+// Approved entries are left out: NetSuite pre-fills approved leave and bank holidays as approved
+// entries without a memo, and accepts the submission of a week that holds them.
 const assertEveryEntryHasMemo = (entries) => {
-	const withoutMemo = entries.filter((entry) => !entry.memo);
+	const withoutMemo = entries.filter((entry) => !entry.memo && entry.approvalStatus !== APPROVED_TIMEBILL_STATUS);
 	if (withoutMemo.length > 0) {
 		throw new UsageError(
 			`NetSuite needs a memo on every time entry before submitting. Missing: ${withoutMemo.map((entry) => `${entry.date} project ${entry.customer}`).join(", ")}.`,
