@@ -35,7 +35,7 @@ const isExcludedMember = (member) => member.split("/").some((name) => ARCHIVE_EX
 const listArchiveMembers = async (archive) => {
 	try {
 		const members = [];
-		await list({ file: archive, strict: true, onReadEntry: (entry) => members.push(entry.path) });
+		await list({ file: archive, strict: true, onEntry: (entry) => members.push(entry.path) });
 		return members;
 	} catch (error) {
 		throw new Error(`The archive ${archive} could not be read: ${error.message}`);
