@@ -499,6 +499,14 @@ test("the parser sends the week of timesheet submit", async () => {
 	);
 });
 
+test("the parser sends the week of timesheet retract", async () => {
+	const [command] = await parse(["timesheet", "retract", "--week", "2026-11-23"]);
+	assert.deepStrictEqual(
+		{ key: command.key, flags: command.flags },
+		{ key: "timesheet retract", flags: { week: "2026-11-23" } },
+	);
+});
+
 test("absenceRangeOf starts the range today and leaves it open unless told otherwise", () => {
 	const today = "2026-11-27";
 	assert.deepStrictEqual(

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
-import { addTimeEntry, fillTimesheet, listTimesheet, submitTimesheet } from "../src/timesheet.mjs";
+import { addTimeEntry, fillTimesheet, listTimesheet, retractTimesheet, submitTimesheet } from "../src/timesheet.mjs";
 import { escapedPage, fixture } from "./support/netsuite-pages.mjs";
 
 const weekStart = "2026-11-16";
@@ -27,6 +27,7 @@ const clientWith = ({
 	timesheets = timesheet ? [timesheet] : [],
 	entries = [],
 	submitResult = { result: { success: true } },
+	retractResult = { result: { success: true } },
 } = {}) => {
 	const calls = [];
 	return {
@@ -41,7 +42,8 @@ const clientWith = ({
 		},
 		request: async (path, { method = "GET", body } = {}) => {
 			calls.push({ path, method, body });
-			return path.endsWith("/@submit") ? submitResult : null;
+			if (path.endsWith("/@submit")) return submitResult;
+			return path.endsWith("/@retract") ? retractResult : null;
 		},
 	};
 };
@@ -603,4 +605,94 @@ test("submitTimesheet refuses when NetSuite answers success false", async () => 
 		submitTimesheet(client, weekStart),
 		(error) => error instanceof NetsuiteError && /refused to submit timesheet 900/.test(error.message),
 	);
+});
+
+test("retractTimesheet reports a week that is not submitted without writing", async () => {
+	const client = clientWith({ entries: [entryRow()] });
+
+	const report = await retractTimesheet(client, weekStart);
+
+	assert.deepStrictEqual(
+		{ report, writes: writeCalls(client) },
+		{ report: { weekStart, timesheetId: "900", totalMinutes: 450, alreadyOpen: true }, writes: [] },
+	);
+});
+
+test("retractTimesheet retracts a submitted week", async () => {
+	const client = clientWith({
+		timesheet: { id: "900", employee: "4242", custrecord_timesheetsubmitted: "T" },
+		entries: [entryRow()],
+	});
+
+	const report = await retractTimesheet(client, weekStart);
+
+	assert.deepStrictEqual(
+		{ report, writes: writeCalls(client) },
+		{
+			report: { weekStart, timesheetId: "900", totalMinutes: 450, alreadyOpen: false },
+			writes: [{ path: "/services/rest/record/v1/timesheet/900/@retract", method: "POST", body: {} }],
+		},
+	);
+});
+
+test("retractTimesheet explains a week NetSuite refuses to retract", async () => {
+	const client = clientWith({
+		timesheet: { id: "900", employee: "4242", custrecord_timesheetsubmitted: "T" },
+		entries: [entryRow()],
+	});
+	const refusing = {
+		...client,
+		request: async () => {
+			throw new NetsuiteError("NetSuite POST the week failed with HTTP 400.", {
+				status: 400,
+				detail: "Record with ID 900 does not satisfy condition. Reason: The Weekly Timesheet could not be retracted.",
+			});
+		},
+	};
+
+	await assert.rejects(
+		retractTimesheet(refusing, weekStart),
+		(error) =>
+			/only while its hours are pending approval/.test(error.message) && /could not be retracted/.test(error.detail),
+	);
+});
+
+test("retractTimesheet refuses when NetSuite answers success false", async () => {
+	const client = clientWith({
+		timesheet: { id: "900", employee: "4242", custrecord_timesheetsubmitted: "T" },
+		entries: [entryRow()],
+		retractResult: { result: { success: false, recordCount: 0 } },
+	});
+
+	await assert.rejects(
+		retractTimesheet(client, weekStart),
+		/NetSuite refused to retract timesheet 900: \{"result":\{"success":false,"recordCount":0\}\}/,
+	);
+});
+
+test("retractTimesheet reads a flag-shaped result as a retracted week", async () => {
+	const client = clientWith({
+		timesheet: { id: "900", employee: "4242", custrecord_timesheetsubmitted: "T" },
+		entries: [entryRow()],
+		retractResult: { links: [], result: true },
+	});
+
+	const report = await retractTimesheet(client, weekStart);
+
+	assert.deepStrictEqual(report, { weekStart, timesheetId: "900", totalMinutes: 450, alreadyOpen: false });
+});
+
+test("retractTimesheet keeps the cause of a failure NetSuite never answered", async () => {
+	const client = clientWith({
+		timesheet: { id: "900", employee: "4242", custrecord_timesheetsubmitted: "T" },
+		entries: [entryRow()],
+	});
+	const offline = {
+		...client,
+		request: async () => {
+			throw new NetsuiteError("NetSuite is unreachable (POST the retract action): fetch failed.");
+		},
+	};
+
+	await assert.rejects(retractTimesheet(offline, weekStart), /NetSuite is unreachable .*fetch failed/);
 });
