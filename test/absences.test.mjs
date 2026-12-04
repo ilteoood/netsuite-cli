@@ -120,6 +120,18 @@ test("listAbsences reads the entries with one SuiteQL query", async () => {
 	);
 });
 
+test("an Ex-Festività row lists under its name", async () => {
+	const [row] = await listAbsences(clientReturning([absenceRow({ custrecord_ct_hr_ext_leaveabsencetype: "251" })]), {
+		from,
+		to: null,
+	});
+
+	assert.deepStrictEqual(
+		{ typeId: row.typeId, typeLabel: row.typeLabel },
+		{ typeId: "251", typeLabel: "Ex-Festività (IT)" },
+	);
+});
+
 test("an id that is not in the label table prints as the id", async () => {
 	const [row] = await listAbsences(
 		clientReturning([
