@@ -43,7 +43,12 @@ const commands = {
 		flags: {
 			start: { type: "string", value: "<date>", required: true, description: "First day, YYYY-MM-DD" },
 			end: { type: "string", value: "<date>", description: "Last day, YYYY-MM-DD (default: --start)" },
-			type: { type: "string", value: "<name>", required: true, description: "Leave type, e.g. Annual Leave" },
+			type: {
+				type: "string",
+				value: "<name>",
+				required: true,
+				description: "Leave type name or id, e.g. Annual Leave",
+			},
 			memo: { type: "string", value: "<text>", description: "Memo" },
 			reference: { type: "string", value: "<text>", description: "Reference (default: type and dates)" },
 		},

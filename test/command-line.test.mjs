@@ -586,3 +586,57 @@ test("balanceLines lists the uncounted absences and the adjustments after the re
 		["2026-12-28 → 2026-12-31 has no recorded hours (id 80004)", "separate balance 2026-06-26 → open"],
 	);
 });
+
+const absencePath = "/services/rest/record/v1/customrecord_ct_hr_extendedtimeentry";
+
+const createVacation = async (t, type) => {
+	const posts = [];
+	const lines = [];
+	t.mock.method(process.stdout, "write", (line) => lines.push(line) > 0);
+	const client = {
+		suiteql: async (query) => (query.includes("FROM timesheet") ? [{ employee: "4242" }] : []),
+		requestRaw: async (path, options) => {
+			posts.push({ path, ...options });
+			return { status: 204, headers: new Headers({ location: `${absencePath}/9001` }), body: null };
+		},
+	};
+	await handlers["vacations create"]({ client, globals: {}, flags: { start: "2027-03-30", end: "2027-04-02", type } });
+	t.mock.restoreAll();
+	return posts.map(({ body }) => ({
+		typeId: body.custrecord_ct_hr_ext_leaveabsencetype.id,
+		name: body.name,
+		printed: lines.join(""),
+	}));
+};
+
+test("vacations create files Ex-Festività by name without the accent", async (t) => {
+	assert.deepStrictEqual(await createVacation(t, "ex-festivita"), [
+		{
+			typeId: "251",
+			name: "Ex-Festività (IT) 2027-03-30 → 2027-04-02",
+			printed: "Created Ex-Festività (IT) 2027-03-30 → 2027-04-02 (id 9001)\n",
+		},
+	]);
+});
+
+test("vacations create files a leave type by id, also one the label table does not hold", async (t) => {
+	assert.deepStrictEqual(
+		[await createVacation(t, "251"), await createVacation(t, "999")],
+		[
+			[
+				{
+					typeId: "251",
+					name: "Ex-Festività (IT) 2027-03-30 → 2027-04-02",
+					printed: "Created Ex-Festività (IT) 2027-03-30 → 2027-04-02 (id 9001)\n",
+				},
+			],
+			[
+				{
+					typeId: "999",
+					name: "999 2027-03-30 → 2027-04-02",
+					printed: "Created 999 2027-03-30 → 2027-04-02 (id 9001)\n",
+				},
+			],
+		],
+	);
+});
