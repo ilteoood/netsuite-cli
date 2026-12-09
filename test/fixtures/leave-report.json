@@ -1,0 +1,98 @@
+{
+	"error": false,
+	"errMessage": null,
+	"token": "BGR_1700000000000",
+	"passback": {},
+	"funcResponse": {
+		"employeeName": "Jane Doe",
+		"employeeId": "4242",
+		"isHours": false,
+		"broughtForward": 4,
+		"totalEntitlement": 37,
+		"entitlementToDate": 34.6,
+		"taken": 16.5,
+		"booked": 5,
+		"totalAvailable": 15.5,
+		"availableToDate": 13.1,
+		"rawData": {
+			"calculations": [
+				{
+					"description": "Ex-Festivita (IT): 1/1/2026 - 31/12/2026",
+					"leaveSourceType": 3,
+					"leaveCycleIndex": 1,
+					"isHours": false,
+					"broughtForward": 0,
+					"totalEntitlement": 4,
+					"entitlementToDate": 3.7,
+					"used": 1.5,
+					"taken": 1.5,
+					"booked": 0,
+					"untaken": 2.2,
+					"totalAvailable": 2.5,
+					"availableToDate": 2.2,
+					"source": {
+						"id": "9101",
+						"recordtype": "customrecord_ct_hr_annualleaveallowance",
+						"columns": { "custrecord_ct_hr_leave_allw__adv_tmp_str": "1/1/2026" },
+						"expiryDate": "2026-12-31T08:00:00.000Z",
+						"expiryDateString": "31/12/2026",
+						"advancedLeaveTemplateId": "19",
+						"advanceTemplateName": "Ex-Festivita (IT)",
+						"leaveSourceType": 3
+					},
+					"calculationContext": { "requestDate": "2026-12-04T08:00:00.000Z" }
+				},
+				{
+					"description": "Training Leave: 1/1/2026 - 31/12/2026",
+					"leaveSourceType": 3,
+					"leaveCycleIndex": 2,
+					"isHours": false,
+					"broughtForward": 0,
+					"totalEntitlement": 5,
+					"entitlementToDate": 5,
+					"used": 0,
+					"taken": 0,
+					"booked": 0,
+					"untaken": 5,
+					"totalAvailable": 5,
+					"availableToDate": 5,
+					"source": {
+						"id": "9102",
+						"recordtype": "customrecord_ct_hr_annualleaveallowance",
+						"columns": { "custrecord_ct_hr_leave_allw__adv_tmp_str": "1/1/2025" },
+						"expiryDate": "2026-12-31T08:00:00.000Z",
+						"expiryDateString": "31/12/2026",
+						"advancedLeaveTemplateId": "2",
+						"advanceTemplateName": "Training Leave",
+						"leaveSourceType": 3
+					},
+					"calculationContext": { "requestDate": "2026-12-04T08:00:00.000Z" }
+				},
+				{
+					"description": "Period: 1/1/2026 - 31/12/2026",
+					"leaveSourceType": 2,
+					"isHours": false,
+					"broughtForward": 4,
+					"totalEntitlement": 28,
+					"entitlementToDate": 25.9,
+					"used": 20,
+					"taken": 15,
+					"booked": 5,
+					"untaken": 10.9,
+					"totalAvailable": 8,
+					"availableToDate": 5.9,
+					"source": {
+						"id": "9100",
+						"leaveAllowanceId": "9100",
+						"periodStart": "1/1/2026",
+						"periodEnd": "31/12/2026",
+						"leaveSourceType": 2,
+						"expiryDate": null,
+						"expiryDateString": null
+					},
+					"calculationContext": {}
+				}
+			]
+		}
+	}
+}

@@ -73,6 +73,7 @@ The next sign-in needs `netsuite-cli login <url>` again from a fresh profile, be
 | `tasks list`        | List the tasks one project offers to the timesheet |
 | `vacations list`    | List the vacations of a date range                 |
 | `vacations balance` | Show the annual leave remaining in a year          |
+| `vacations report`  | Show every leave pot of the Leave Report           |
 | `vacations create`  | Create a vacation request                          |
 | `timesheet list`    | List the entries of one week of the timesheet      |
 | `timesheet fill`    | Fill a week of the timesheet with one project      |
@@ -182,6 +183,33 @@ Remaining        1
 Not counted      4     2026-12-28 → 2026-12-31 has no recorded hours (id 80004)
 Rol (IT)         2.6   separate balance 2026-06-26 → 2027-06-30
 ```
+
+### `vacations report`
+
+Shows every leave pot of the signed-in employee, not only the annual leave: the figures of the CloudTamers **Leave Report** page, read without a browser. `--date` is the report date and defaults to today; a date in another year shows the pots of that year.
+
+- **Entitlement** is the whole entitlement of the period and includes the days **brought forward**.
+- **Taken** is leave before the report date, **Booked** leave on or after it.
+- **Available** is what remains at the end of the period. **To date** is what remains of the entitlement accrued by the report date, so it grows during the year and equals Available on the last day.
+- A `Unit` column appears when a pot is counted in hours.
+
+```bash
+netsuite-cli vacations report --date 2026-12-04
+```
+
+```text
+Leave report as of 2026-12-04
+Pot                Period                   Entitlement  Brought fwd  Taken  Booked  Available  To date
+Annual Leave       2026-01-01 → 2026-12-31  28           4            15     5       8          5.9
+Ex-Festivita (IT)  2026-01-01 → 2026-12-31  4            0            1.5    0       2.5        2.2
+Training Leave     2026-01-01 → 2026-12-31  5            0            0      0       5          5
+```
+
+`--json` prints `{ date, pots }`, each pot with `name`, `kind` (`annual` or `advanced`), `periodStart`, `periodEnd`, `unit`, `entitlement`, `broughtForward`, `taken`, `booked`, `available`, `availableToDate` and `entitlementToDate`.
+
+The report and `vacations balance` count differently and can disagree on annual leave: the balance mirrors the time-off dashboard (recorded hours divided by 8, approved and pending apart), the report mirrors the Leave Report page.
+
+The figures come from the backend of the CloudTamers bundle, which is not a documented NetSuite API. The command fails with a message when the bundle is not installed or when the answer misses a figure; it never prints a partial table.
 
 ### `vacations create`
 

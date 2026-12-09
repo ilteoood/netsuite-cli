@@ -218,3 +218,90 @@ test("text returns the raw page instead of parsing it as JSON", async () => {
 
 	assert.strictEqual(await client.text("/time/weeklytimebill.nl?id=7&e=T"), "<html><body>weekly</body></html>");
 });
+
+test("form posts url-encoded fields with the cookie and returns the text", async () => {
+	const calls = stubFetch([
+		{ status: 200, body: "" },
+		{ status: 200, body: '{"result":"/app/x.nl?script=1","id":1}' },
+	]);
+	const client = await createClient({ login: countLogins() });
+
+	const answer = await client.form("/app/common/scripting/nlapijsonhandler.nl", {
+		jrid: "1",
+		jrparams: '["SUITELET",null]',
+	});
+
+	assert.deepStrictEqual(
+		{
+			answer,
+			url: calls[1].url,
+			method: calls[1].options.method,
+			cookie: calls[1].options.headers.cookie,
+			contentType: calls[1].options.headers["content-type"],
+			body: calls[1].options.body,
+		},
+		{
+			answer: '{"result":"/app/x.nl?script=1","id":1}',
+			url: `https://${account}.app.netsuite.com/app/common/scripting/nlapijsonhandler.nl`,
+			method: "POST",
+			cookie: "JSESSIONID=cached",
+			contentType: "application/x-www-form-urlencoded",
+			body: "jrid=1&jrparams=%5B%22SUITELET%22%2Cnull%5D",
+		},
+	);
+});
+
+test("form signs in again when a 500 comes from an expired session", async () => {
+	const calls = stubFetch([
+		{ status: 200, body: "" },
+		{ status: 500, body: "<html>Notice</html>" },
+		{ status: 401, body: "" },
+		{ status: 200, body: "fresh answer" },
+	]);
+	const login = countLogins();
+	const client = await createClient({ login });
+
+	assert.deepStrictEqual(
+		{
+			answer: await client.form("/app/site/hosting/scriptlet.nl?script=1", { token: "t" }),
+			loginCalls: login.calls,
+			replayCookie: calls[3].options.headers.cookie,
+			replayBody: calls[3].options.body,
+		},
+		{ answer: "fresh answer", loginCalls: 1, replayCookie: "JSESSIONID=fresh", replayBody: "token=t" },
+	);
+});
+
+test("form keeps a 500 as an error while the session is valid", async () => {
+	const calls = stubFetch([
+		{ status: 200, body: "" },
+		{ status: 500, body: "<html>Notice</html>" },
+		{ status: 200, body: "" },
+	]);
+	const login = countLogins();
+	const client = await createClient({ login });
+
+	await assert.rejects(client.form("/app/site/hosting/scriptlet.nl?script=1", { token: "t" }), (error) => {
+		assert.ok(error instanceof NetsuiteError);
+		assert.strictEqual(error.status, 500);
+		return true;
+	});
+	assert.deepStrictEqual({ loginCalls: login.calls, fetchCalls: calls.length }, { loginCalls: 0, fetchCalls: 3 });
+});
+
+test("form signs in again once and gives up on a second 500", async () => {
+	stubFetch([
+		{ status: 200, body: "" },
+		{ status: 500, body: "" },
+		{ status: 401, body: "" },
+		{ status: 500, body: "" },
+	]);
+	const login = countLogins();
+	const client = await createClient({ login });
+
+	await assert.rejects(
+		client.form("/app/site/hosting/scriptlet.nl?script=1", { token: "t" }),
+		(error) => error instanceof NetsuiteError && error.status === 500,
+	);
+	assert.strictEqual(login.calls, 1);
+});
