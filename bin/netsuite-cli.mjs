@@ -40,7 +40,7 @@ const commands = {
 		},
 	},
 	"vacations report": {
-		summary: "Show every leave pot of the Leave Report: entitlement, taken, booked and available",
+		summary: "Show every leave pot of the Leave Report (reads the CloudTamers backend)",
 		flags: {
 			date: { type: "string", value: "<date>", description: "Report date, YYYY-MM-DD (default: today)" },
 		},

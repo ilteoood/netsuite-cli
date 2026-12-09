@@ -209,7 +209,7 @@ Training Leave     2026-01-01 → 2026-12-31  5            0            0      0
 
 The report and `vacations balance` count differently and can disagree on annual leave: the balance mirrors the time-off dashboard (recorded hours divided by 8, approved and pending apart), the report mirrors the Leave Report page.
 
-The figures come from the backend of the CloudTamers bundle, which is not a documented NetSuite API. The command fails with a message when the bundle is not installed or when the answer misses a figure; it never prints a partial table.
+Every `vacations` command relies on the records of the CloudTamers HR bundle. `vacations report` relies on its backend as well, the one behind the Leave Report page, which is not a documented NetSuite API and can change with an update of the bundle. The command fails with a message when the bundle is not installed or when the answer misses a figure; it never prints a partial table.
 
 ### `vacations create`
 
