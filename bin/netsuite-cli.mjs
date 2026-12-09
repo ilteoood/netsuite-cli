@@ -56,6 +56,8 @@ const commands = {
 				required: true,
 				description: "Leave type name or id, e.g. Annual Leave",
 			},
+			"half-start": { type: "boolean", description: "The first day is a half day" },
+			"half-end": { type: "boolean", description: "The last day is a half day" },
 			memo: { type: "string", value: "<text>", description: "Memo" },
 			reference: { type: "string", value: "<text>", description: "Reference (default: type and dates)" },
 		},
@@ -465,8 +467,11 @@ export const handlers = {
 			endDate: isoDate("end", flags.end),
 			memo: flags.memo ?? "",
 			reference: flags.reference,
+			halfStart: flags.halfStart === true,
+			halfEnd: flags.halfEnd === true,
 		});
-		emit(globals, created, () => `Created ${created.reference} (id ${created.id})`);
+		const counted = typeof created.days === "number" ? `, ${created.days} ${created.days === 1 ? "day" : "days"}` : "";
+		emit(globals, created, () => `Created ${created.reference} (id ${created.id})${counted}`);
 	},
 	"profile export": async ({ globals, flags }) => {
 		const { archive, bytes } = await exportProfile({ archivePath: flags.path });
