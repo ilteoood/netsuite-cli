@@ -218,3 +218,35 @@ test("text returns the raw page instead of parsing it as JSON", async () => {
 
 	assert.strictEqual(await client.text("/time/weeklytimebill.nl?id=7&e=T"), "<html><body>weekly</body></html>");
 });
+
+test("form posts url-encoded fields with the cookie and returns the text", async () => {
+	const calls = stubFetch([
+		{ status: 200, body: "" },
+		{ status: 200, body: '{"result":"/app/x.nl?script=1","id":1}' },
+	]);
+	const client = await createClient({ login: countLogins() });
+
+	const answer = await client.form("/app/common/scripting/nlapijsonhandler.nl", {
+		jrid: "1",
+		jrparams: '["SUITELET",null]',
+	});
+
+	assert.deepStrictEqual(
+		{
+			answer,
+			url: calls[1].url,
+			method: calls[1].options.method,
+			cookie: calls[1].options.headers.cookie,
+			contentType: calls[1].options.headers["content-type"],
+			body: calls[1].options.body,
+		},
+		{
+			answer: '{"result":"/app/x.nl?script=1","id":1}',
+			url: `https://${account}.app.netsuite.com/app/common/scripting/nlapijsonhandler.nl`,
+			method: "POST",
+			cookie: "JSESSIONID=cached",
+			contentType: "application/x-www-form-urlencoded",
+			body: "jrid=1&jrparams=%5B%22SUITELET%22%2Cnull%5D",
+		},
+	);
+});

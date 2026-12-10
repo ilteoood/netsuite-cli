@@ -7,6 +7,7 @@ import { clearCache, SESSION_CACHE_PATH } from "../src/cache.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { resolveActivity, resolveLeaveType } from "../src/labels.mjs";
 import { fetchLeaveBalance } from "../src/leave-balance.mjs";
+import { fetchLeaveReport } from "../src/leave-report.mjs";
 import { formatJson, formatTable } from "../src/output.mjs";
 import { exportProfile, importProfile } from "../src/profile.mjs";
 import { fetchProjectChoices, resolveChoice, resolveProjectTasks } from "../src/projects.mjs";
@@ -36,6 +37,12 @@ const commands = {
 		summary: "Show the annual leave allowance, the days booked and the days remaining",
 		flags: {
 			year: { type: "string", value: "<year>", description: "Leave year, YYYY (default: current year)" },
+		},
+	},
+	"vacations report": {
+		summary: "Show every leave pot of the Leave Report (reads the CloudTamers backend)",
+		flags: {
+			date: { type: "string", value: "<date>", description: "Report date, YYYY-MM-DD (default: today)" },
 		},
 	},
 	"vacations create": {
@@ -320,6 +327,21 @@ const BALANCE_COLUMNS = [
 	{ header: "Note", value: (line) => line.note },
 ];
 
+const POT_COLUMNS = [
+	{ header: "Pot", value: (pot) => pot.name },
+	{ header: "Period", value: (pot) => `${pot.periodStart ?? "open"} → ${pot.periodEnd ?? "open"}` },
+	{ header: "Unit", value: (pot) => pot.unit },
+	{ header: "Entitlement", value: (pot) => pot.entitlement },
+	{ header: "Brought fwd", value: (pot) => pot.broughtForward },
+	{ header: "Taken", value: (pot) => pot.taken },
+	{ header: "Booked", value: (pot) => pot.booked },
+	{ header: "Available", value: (pot) => pot.available },
+	{ header: "To date", value: (pot) => pot.availableToDate },
+];
+
+export const potColumns = (pots) =>
+	POT_COLUMNS.filter(({ header }) => header !== "Unit" || pots.some((pot) => pot.unit === "hours"));
+
 export const absenceRangeOf = ({ from, to }, today = format(new Date(), "yyyy-MM-dd")) => {
 	const range = { from: isoDate("from", from) ?? today, to: isoDate("to", to) ?? null };
 	if (range.to !== null && range.to < range.from) {
@@ -377,6 +399,15 @@ export const handlers = {
 			balance,
 			(balance) =>
 				`Annual leave ${balance.periodStart} → ${balance.periodEnd}\n${formatTable(balanceLines(balance), BALANCE_COLUMNS)}`,
+		);
+	},
+	"vacations report": async ({ client, globals, flags }) => {
+		const date = isoDate("date", flags.date) ?? format(new Date(), "yyyy-MM-dd");
+		const report = await fetchLeaveReport(client, { date });
+		emit(globals, report, (report) =>
+			report.pots.length === 0
+				? `The Leave Report holds no leave pot on ${report.date}`
+				: `Leave report as of ${report.date}\n${formatTable(report.pots, potColumns(report.pots))}`,
 		);
 	},
 	"timesheet list": async ({ client, globals, flags }) => {

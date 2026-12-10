@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { absenceRangeOf, balanceLines, buildProgram, errorReport, handlers, weekDaysOf } from "../bin/netsuite-cli.mjs";
+import {
+	absenceRangeOf,
+	balanceLines,
+	buildProgram,
+	errorReport,
+	handlers,
+	potColumns,
+	weekDaysOf,
+} from "../bin/netsuite-cli.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 
 const binary = fileURLToPath(new URL("../bin/netsuite-cli.mjs", import.meta.url));
@@ -638,5 +646,81 @@ test("vacations create files a leave type by id, also one the label table does n
 				},
 			],
 		],
+	);
+});
+
+const reportAnswer = () => readFileSync(new URL("./fixtures/leave-report.json", import.meta.url), "utf8");
+
+const leaveReport = async (t, { json = false, date = "2026-12-04" } = {}) => {
+	const lines = [];
+	const posts = [];
+	t.mock.method(process.stdout, "write", (line) => lines.push(line) > 0);
+	const client = {
+		suiteql: async () => [{ employee: "4242" }],
+		form: async (_path, fields) => {
+			posts.push(fields);
+			if (fields.jrmethod) return JSON.stringify({ result: "/app/site/hosting/scriptlet.nl?script=491&deploy=1" });
+			return posts.length === 2
+				? JSON.stringify({ error: true, errMessage: `Invalid date value ${date} (must match d/M/yy)` })
+				: reportAnswer();
+		},
+	};
+	try {
+		await handlers["vacations report"]({ client, globals: { json }, flags: { date } });
+	} finally {
+		t.mock.restoreAll();
+	}
+	return { printed: lines.join(""), posts };
+};
+
+test("the parser sends the date flag of vacations report", async () => {
+	const [command] = await parse(["vacations", "report", "--date", "2026-12-31"]);
+	assert.deepStrictEqual(
+		{ key: command.key, flags: command.flags },
+		{ key: "vacations report", flags: { date: "2026-12-31" } },
+	);
+});
+
+test("vacations report prints one row per pot under the report date", async (t) => {
+	const { printed } = await leaveReport(t);
+	assert.deepStrictEqual(printed.split("\n"), [
+		"Leave report as of 2026-12-04",
+		"Pot                Period                   Entitlement  Brought fwd  Taken  Booked  Available  To date",
+		"Annual Leave       2026-01-01 → 2026-12-31  28           4            15     5       8          5.9",
+		"Ex-Festivita (IT)  2026-01-01 → 2026-12-31  4            0            1.5    0       2.5        2.2",
+		"Training Leave     2026-01-01 → 2026-12-31  5            0            0      0       5          5",
+		"",
+	]);
+});
+
+test("vacations report prints the date and the pots as JSON", async (t) => {
+	const { printed } = await leaveReport(t, { json: true });
+	const report = JSON.parse(printed);
+	assert.deepStrictEqual(
+		{ date: report.date, pots: report.pots.map((pot) => [pot.name, pot.kind, pot.available, pot.availableToDate]) },
+		{
+			date: "2026-12-04",
+			pots: [
+				["Annual Leave", "annual", 8, 5.9],
+				["Ex-Festivita (IT)", "advanced", 2.5, 2.2],
+				["Training Leave", "advanced", 5, 5],
+			],
+		},
+	);
+});
+
+test("vacations report refuses a malformed date", async (t) => {
+	await assert.rejects(
+		leaveReport(t, { date: "4/12/2026" }),
+		(error) =>
+			error instanceof UsageError && error.message.includes('--date takes a date as YYYY-MM-DD, not "4/12/2026"'),
+	);
+});
+
+test("potColumns shows the unit only when a pot is counted in hours", () => {
+	const headers = (pots) => potColumns(pots).map((column) => column.header);
+	assert.deepStrictEqual(
+		[headers([{ unit: "days" }]).includes("Unit"), headers([{ unit: "days" }, { unit: "hours" }]).slice(0, 3)],
+		[false, ["Pot", "Period", "Unit"]],
 	);
 });

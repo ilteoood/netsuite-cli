@@ -31,18 +31,25 @@ const failed = (method, path, status, responseText) =>
 
 const responded = (response, body) => ({ ok: true, status: response.status, headers: response.headers, body });
 
-const send = async (session, path, { method = "GET", body, headers = {}, asText = false } = {}) => {
-	const hasBody = body !== undefined;
+const encode = ({ body, form }) => {
+	if (form !== undefined) {
+		return { type: "application/x-www-form-urlencoded", text: new URLSearchParams(form).toString() };
+	}
+	return body === undefined ? null : { type: "application/json", text: JSON.stringify(body) };
+};
+
+const send = async (session, path, { method = "GET", body, form, headers = {}, asText = false } = {}) => {
+	const encoded = encode({ body, form });
 	let response;
 	try {
 		response = await fetch(netsuiteUrl(session.account, path), {
 			method,
 			headers: {
 				...browserHeaders(session.cookieHeader),
-				...(hasBody ? { "content-type": "application/json" } : {}),
+				...(encoded ? { "content-type": encoded.type } : {}),
 				...headers,
 			},
-			...(hasBody ? { body: JSON.stringify(body) } : {}),
+			...(encoded ? { body: encoded.text } : {}),
 		});
 	} catch (error) {
 		throw new NetsuiteError(
@@ -106,6 +113,9 @@ export const createClient = async ({ cookieFile, cookie, login } = {}) => {
 
 	const text = async (path) => (await perform(session, relogin, path, { asText: true })).body;
 
+	const form = async (path, fields) =>
+		(await perform(session, relogin, path, { method: "POST", form: fields, asText: true })).body;
+
 	const suiteql = async (query) => {
 		const { body } = await perform(session, relogin, `${SUITEQL_PATH}?limit=1000`, {
 			method: "POST",
@@ -115,5 +125,5 @@ export const createClient = async ({ cookieFile, cookie, login } = {}) => {
 		return body?.items ?? [];
 	};
 
-	return { account: session.account, request, requestRaw, suiteql, text };
+	return { account: session.account, form, request, requestRaw, suiteql, text };
 };
