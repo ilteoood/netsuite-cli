@@ -18,6 +18,7 @@ const fakeClient = (answers, { resolved = { result: backend, id: 1 } } = {}) => 
 		suiteql: async () => [{ employee: "4242" }],
 		form: async (path, fields) => {
 			posts.push({ path, fields });
+			if (path === RESOLVE_PATH && resolved instanceof Error) throw resolved;
 			if (path === RESOLVE_PATH) return JSON.stringify(resolved);
 			const next = answers.shift();
 			assert.ok(next !== undefined, `unexpected post to ${path}`);
@@ -29,8 +30,7 @@ const fakeClient = (answers, { resolved = { result: backend, id: 1 } } = {}) => 
 };
 
 const instructionsOf = (post) => JSON.parse(post.fields.instructions);
-const report = (funcResponse = fixture().funcResponse, pattern = "d/M/yyyy") =>
-	toReport(funcResponse, { date: "2026-12-04", pattern });
+const report = (funcResponse = fixture().funcResponse, pattern = "d/M/yyyy") => toReport(funcResponse, { pattern });
 const changed = (change) => {
 	const { funcResponse } = fixture();
 	change(funcResponse.rawData.calculations);
@@ -121,9 +121,12 @@ test("toReport fails instead of printing a table it cannot trust", () => {
 		[(calculations) => Object.assign(calculations[2], { taken: "many" }), 'no number as "taken" of Annual Leave'],
 		[(calculations) => Object.assign(calculations[1], { leaveSourceType: 7 }), "unknown kind (leaveSourceType 7)"],
 		[(calculations) => delete calculations[1].source.advanceTemplateName, "a pot without a name"],
+		[(calculations) => Object.assign(calculations[1], { leaveSourceType: "constructor" }), "unknown kind"],
+		[(calculations) => delete calculations[0].isHours, 'no unit ("isHours") for Ex-Festivita (IT)'],
+		[(calculations) => Object.assign(calculations[2], { isHours: "T" }), 'no unit ("isHours") for Annual Leave'],
 		[
-			(calculations) => Object.assign(calculations[0].calculationContext, { requestDate: "2026-04-12T08:00:00.000Z" }),
-			"answered for 2026-04-12T08:00:00.000Z, not for 2026-12-04",
+			(calculations) => Object.assign(calculations[2].source, { periodStart: "1/1/26" }),
+			'returned "1/1/26" as the start of Annual Leave',
 		],
 	]) {
 		throwsWith(() => report(changed(change)), fragment);
@@ -139,22 +142,26 @@ test("toReport reads the cycle of a template pot from its description, not the s
 	);
 });
 
-test("toReport accepts the report date one day off, as the server keeps its own time zone", () => {
-	const shifted = changed((calculations) => {
-		calculations[0].calculationContext.requestDate = "2026-12-03T23:00:00.000Z";
-	});
-	assert.strictEqual(report(shifted).length, 3);
+test("toReport reads the period of a pot whose name holds a colon", () => {
+	const [, pot] = report(
+		changed((calculations) => {
+			calculations[0].source.advanceTemplateName = "Training: Italy";
+			calculations[0].description = "Training: Italy: 1/7/2026 - 30/6/2027";
+		}),
+	);
+	assert.deepStrictEqual([pot.name, pot.periodStart, pot.periodEnd], ["Training: Italy", "2026-07-01", "2027-06-30"]);
 });
 
 test("datePatternOf widens the year and refuses a format it cannot write", () => {
-	assert.deepStrictEqual(["d/M/yy", "MM/dd/yyyy", "dd.MM.yy", "d-MMM-yyyy", "yyyy M d"].map(datePatternOf), [
+	assert.deepStrictEqual(["d/M/yy", "MM/dd/yyyy", "dd.MM.yy", "yyyy M d"].map(datePatternOf), [
 		"d/M/yyyy",
 		"MM/dd/yyyy",
 		"dd.MM.yyyy",
-		"d-MMM-yyyy",
 		"yyyy M d",
 	]);
-	throwsWith(() => datePatternOf("EEE d/M/yy"), 'wants its dates as "EEE d/M/yy"');
+	for (const pattern of ["EEE d/M/yy", "d-MMM-yyyy", "d/M", "d/M/yy yy", "dd/d/M/yyyy"]) {
+		throwsWith(() => datePatternOf(pattern), `wants its dates as "${pattern}"`);
+	}
 });
 
 test("fetchLeaveReport learns the date format from the refusal of an ISO date", async () => {
@@ -252,17 +259,29 @@ test("fetchLeaveReport reports what the backend refused", async () => {
 	);
 });
 
-test("fetchLeaveReport says the report is not available when NetSuite does not know the backend", async () => {
-	const failure = new NetsuiteError("NetSuite POST failed with HTTP 500.", { status: 500, detail: "<!DOCTYPE html>" });
-	for (const { client } of [
-		fakeClient([failure]),
-		fakeClient([], { resolved: { result: null, id: 1 } }),
-		fakeClient([], { resolved: { result: "@elsewhere.example/scriptlet.nl", id: 1 } }),
-	]) {
+test("fetchLeaveReport says the report is not available only when the address lookup does not resolve", async () => {
+	const failure = () =>
+		new NetsuiteError("NetSuite POST failed with HTTP 500.", { status: 500, detail: "<!DOCTYPE html>" });
+	for (const resolved of [failure(), { result: null, id: 1 }, { result: "@elsewhere.example/scriptlet.nl", id: 1 }]) {
+		const { client } = fakeClient([], { resolved });
 		await rejectsWith(fetchLeaveReport(client, { date: "2026-12-04" }), "not available on this account");
 	}
 	const forbidden = new NetsuiteError("NetSuite POST failed with HTTP 403.", { status: 403 });
-	await rejectsWith(fetchLeaveReport(fakeClient([forbidden]).client, { date: "2026-12-04" }), "HTTP 403");
+	await rejectsWith(
+		fetchLeaveReport(fakeClient([], { resolved: forbidden }).client, { date: "2026-12-04" }),
+		"HTTP 403",
+	);
+});
+
+test("fetchLeaveReport keeps a failure of the backend as it is", async () => {
+	const failure = new NetsuiteError("NetSuite POST failed with HTTP 500.", { status: 500, detail: "<!DOCTYPE html>" });
+	await assert.rejects(fetchLeaveReport(fakeClient([failure]).client, { date: "2026-12-04" }), (error) => {
+		assert.deepStrictEqual(
+			[error.message, error.status, error.detail],
+			["NetSuite POST failed with HTTP 500.", 500, "<!DOCTYPE html>"],
+		);
+		return true;
+	});
 });
 
 test("fetchLeaveReport refuses a date that is not on the calendar before any request", async () => {

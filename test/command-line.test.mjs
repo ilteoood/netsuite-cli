@@ -709,16 +709,12 @@ test("vacations report prints the date and the pots as JSON", async (t) => {
 	);
 });
 
-test("vacations report refuses a malformed date before reading NetSuite", async (t) => {
-	let posts;
+test("vacations report refuses a malformed date", async (t) => {
 	await assert.rejects(
-		(async () => {
-			({ posts } = await leaveReport(t, { date: "4/12/2026" }));
-		})(),
+		leaveReport(t, { date: "4/12/2026" }),
 		(error) =>
 			error instanceof UsageError && error.message.includes('--date takes a date as YYYY-MM-DD, not "4/12/2026"'),
 	);
-	assert.strictEqual(posts, undefined);
 });
 
 test("potColumns shows the unit only when a pot is counted in hours", () => {

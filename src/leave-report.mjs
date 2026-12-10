@@ -1,4 +1,3 @@
-import { differenceInCalendarDays } from "date-fns/differenceInCalendarDays";
 import { format } from "date-fns/format";
 import { isValid } from "date-fns/isValid";
 import { parse } from "date-fns/parse";
@@ -26,21 +25,15 @@ const FIGURES = {
 	availableToDate: "availableToDate",
 	entitlementToDate: "entitlementToDate",
 };
-const DATE_TOKENS = new Set(["d", "dd", "M", "MM", "MMM", "MMMM"]);
 
-const unavailable = () =>
-	new NetsuiteError("The Leave Report is not available on this account (is the CloudTamers bundle installed?)", {
-		status: 500,
-	});
+const unavailable = (options) =>
+	new NetsuiteError(
+		"The Leave Report is not available on this account (is the CloudTamers bundle installed?)",
+		options,
+	);
 
 const post = async (client, path, fields, what) => {
-	let text;
-	try {
-		text = await client.form(path, fields);
-	} catch (error) {
-		if (error instanceof NetsuiteError && error.status === 500) throw unavailable();
-		throw error;
-	}
+	const text = await client.form(path, fields);
 	try {
 		return JSON.parse(text);
 	} catch {
@@ -50,17 +43,18 @@ const post = async (client, path, fields, what) => {
 	}
 };
 
+// NetSuite answers the lookup of a script it does not know with HTTP 500, so only here does a 500
+// mean that the report is missing. A 500 of the backend itself stays the error it is.
 export const resolveReportUrl = async (client) => {
-	const answer = await post(
-		client,
-		RESOLVE_PATH,
-		{
-			jrid: "1",
-			jrmethod: "remoteObject.resolveURL",
-			jrparams: JSON.stringify(["SUITELET", BACKEND_SCRIPT, BACKEND_DEPLOYMENT, null]),
-		},
-		"address lookup",
-	);
+	const fields = {
+		jrid: "1",
+		jrmethod: "remoteObject.resolveURL",
+		jrparams: JSON.stringify(["SUITELET", BACKEND_SCRIPT, BACKEND_DEPLOYMENT, null]),
+	};
+	const answer = await post(client, RESOLVE_PATH, fields, "address lookup").catch((error) => {
+		if (!(error instanceof NetsuiteError) || error.status !== 500) throw error;
+		throw unavailable({ status: error.status, detail: error.detail });
+	});
 	const path = answer?.result;
 	if (typeof path === "string" && path.startsWith(BACKEND_PATH)) return path;
 	throw unavailable();
@@ -81,21 +75,28 @@ export const requestBalance = (client, { url, employeeId, requestDate }) =>
 		"backend",
 	);
 
-// NetSuite names the date format of the user as d/M/yy, dd.MM.yy and the like, with a four digit year.
+// NetSuite names the date format of the user as d/M/yy, dd.MM.yy and the like, and writes the year
+// with four digits; isoOf checks that on every date. A format with a month name, or without exactly
+// one day, month and year, is refused, as the CLI could not read its dates back.
 export const datePatternOf = (netsuitePattern) => {
+	const unwritable = () =>
+		new NetsuiteError(`The Leave Report wants its dates as "${netsuitePattern}", which the CLI cannot write.`);
 	const parts = String(netsuitePattern).match(/([A-Za-z])\1*|[^A-Za-z]+/g) ?? [];
 	const tokens = parts.map((part) => {
 		if (/^y+$/.test(part)) return "yyyy";
-		if (DATE_TOKENS.has(part) || /^[^A-Za-z']+$/.test(part)) return part;
-		throw new NetsuiteError(`The Leave Report wants its dates as "${netsuitePattern}", which the CLI cannot write.`);
+		if (/^(d{1,2}|M{1,2})$/.test(part) || /^[^A-Za-z']+$/.test(part)) return part;
+		throw unwritable();
 	});
+	if (["d", "M", "y"].some((letter) => tokens.filter((token) => token[0] === letter).length !== 1)) {
+		throw unwritable();
+	}
 	return tokens.join("");
 };
 
 const isoOf = (value, pattern, what) => {
 	if (value === undefined || value === null || value === "") return null;
 	const date = parse(String(value), pattern, new Date(2000, 0, 1));
-	if (isValid(date)) return format(date, ISO);
+	if (isValid(date) && date.getFullYear() >= 1000) return format(date, ISO);
 	throw new NetsuiteError(`The Leave Report returned "${value}" as the ${what}, which is not a date as ${pattern}.`);
 };
 
@@ -107,57 +108,50 @@ const figureOf = (calculation, field, pot) => {
 };
 
 const toPot = (calculation, pattern) => {
-	const kind = KINDS[calculation?.leaveSourceType];
-	if (kind === undefined) {
+	if (!Object.hasOwn(KINDS, calculation?.leaveSourceType ?? "")) {
 		throw new NetsuiteError(
 			`The Leave Report returned a pot of an unknown kind (leaveSourceType ${calculation?.leaveSourceType}).`,
 		);
 	}
+	const kind = KINDS[calculation.leaveSourceType];
 	const source = calculation.source ?? {};
 	const name = kind === "annual" ? ANNUAL_NAME : source.advanceTemplateName;
 	if (typeof name !== "string" || name === "") {
 		throw new NetsuiteError('The Leave Report returned a pot without a name ("source.advanceTemplateName").');
 	}
+	if (typeof calculation.isHours !== "boolean") {
+		throw new NetsuiteError(`The Leave Report returned no unit ("isHours") for ${name}.`);
+	}
 	// A pot of a template runs in cycles. Only its description, "<name>: <start> - <end>", holds the
 	// cycle of the report date; the dates of its source are those of the template.
+	const description = String(calculation.description ?? "");
+	const period = description.startsWith(`${name}: `) ? description.slice(name.length + 2) : "";
 	const [start, end] =
-		kind === "annual"
-			? [source.periodStart, source.periodEnd]
-			: (/: (.+?) - (.+)$/.exec(String(calculation.description ?? ""))?.slice(1) ?? []);
+		kind === "annual" ? [source.periodStart, source.periodEnd] : (/^(.+?) - (.+)$/.exec(period)?.slice(1) ?? []);
 	return {
 		name,
 		kind,
 		periodStart: isoOf(start, pattern, `start of ${name}`),
 		periodEnd: isoOf(end, pattern, `end of ${name}`),
-		unit: calculation.isHours === true ? "hours" : "days",
+		unit: calculation.isHours ? "hours" : "days",
 		...Object.fromEntries(Object.entries(FIGURES).map(([key, field]) => [key, figureOf(calculation, field, name)])),
 	};
 };
 
-const assertReportDate = (calculations, date) => {
-	const requested = parseISO(date);
-	for (const calculation of calculations) {
-		const echo = calculation?.calculationContext?.requestDate;
-		if (echo === undefined || echo === null) continue;
-		const answered = parseISO(String(echo).slice(0, 10));
-		if (isValid(answered) && Math.abs(differenceInCalendarDays(answered, requested)) <= 1) continue;
-		throw new NetsuiteError(`The Leave Report answered for ${echo}, not for ${date}, so its figures are not shown.`);
-	}
-};
-
-export const toReport = (funcResponse, { date, pattern }) => {
+export const toReport = (funcResponse, { pattern }) => {
 	const calculations = funcResponse?.rawData?.calculations;
 	if (!Array.isArray(calculations)) {
 		throw new NetsuiteError('The Leave Report returned no pots ("funcResponse.rawData.calculations" is missing).');
 	}
-	assertReportDate(calculations, date);
 	const pots = calculations.map((calculation) => toPot(calculation, pattern));
 	return [...pots.filter((pot) => pot.kind === "annual"), ...pots.filter((pot) => pot.kind !== "annual")];
 };
 
 export const fetchLeaveReport = async (client, { date }) => {
 	if (!isValid(parseISO(date))) throw new UsageError(`${date} is not a date of the calendar.`);
-	const [url, employeeId] = await Promise.all([resolveReportUrl(client), currentEmployeeId(client)]);
+	// One after the other: the REST query renews an expired session, the lookup cannot.
+	const employeeId = await currentEmployeeId(client);
+	const url = await resolveReportUrl(client);
 
 	// The backend takes the date in the date format of the user, which the CLI does not know. An ISO
 	// date is refused with a message that names the format, so nothing is guessed.
@@ -173,5 +167,5 @@ export const fetchLeaveReport = async (client, { date }) => {
 			detail: answer?.errMessage ? String(answer.errMessage) : null,
 		});
 	}
-	return { date, pots: toReport(answer.funcResponse, { date, pattern }) };
+	return { date, pots: toReport(answer.funcResponse, { pattern }) };
 };

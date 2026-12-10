@@ -1,5 +1,5 @@
 import { NetsuiteError } from "./errors.mjs";
-import { browserHeaders, loginThroughBrowser, netsuiteUrl, probeSession, resolveCookieHeader } from "./session.mjs";
+import { browserHeaders, loginThroughBrowser, netsuiteUrl, resolveCookieHeader } from "./session.mjs";
 
 const SUITEQL_PATH = "/services/rest/query/v1/suiteql";
 
@@ -113,26 +113,8 @@ export const createClient = async ({ cookieFile, cookie, login } = {}) => {
 
 	const text = async (path) => (await perform(session, relogin, path, { asText: true })).body;
 
-	const sessionExpired = async () => {
-		try {
-			return !(await probeSession(session.account, session.cookieHeader));
-		} catch {
-			return false;
-		}
-	};
-
-	// The pages under /app answer an expired session with HTTP 500, not 401, so a 500 is only an
-	// error once the session is known to be valid.
-	const form = async (path, fields) => {
-		const options = { method: "POST", form: fields, asText: true };
-		try {
-			return (await perform(session, relogin, path, options)).body;
-		} catch (error) {
-			if (!(error instanceof NetsuiteError) || error.status !== 500 || !(await sessionExpired())) throw error;
-		}
-		await relogin();
-		return (await perform(session, relogin, path, options)).body;
-	};
+	const form = async (path, fields) =>
+		(await perform(session, relogin, path, { method: "POST", form: fields, asText: true })).body;
 
 	const suiteql = async (query) => {
 		const { body } = await perform(session, relogin, `${SUITEQL_PATH}?limit=1000`, {
