@@ -17,8 +17,8 @@
 	"dependencies": {
 		"commander": "^15.1.0",
 		"date-fns": "^4.4.0",
-		"puppeteer": "^26.0.0",
-		"tar": "^8.1.5"
+		"puppeteer": "^26.1.0",
+		"tar": "^8.1.7"
 	},
 	"files": [
 		"bin",
