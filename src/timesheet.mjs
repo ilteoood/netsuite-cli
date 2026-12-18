@@ -36,7 +36,7 @@ const weekRow = ({ weekStart, days, hours, project, task, activityId, memo }) =>
 const readWeek = async (client, weekStart) => {
 	const header = await readWeekHeader(client, weekStart);
 	const rows = await client.suiteql(
-		`SELECT id, TO_CHAR(trandate, 'YYYY-MM-DD') AS entrydate, hours, memo, customer, item, casetaskevent, approvalstatus FROM timebill WHERE timesheet = '${header.timesheetId}'`,
+		`SELECT id, TO_CHAR(trandate, 'YYYY-MM-DD') AS entrydate, hours, memo, customer, item, casetaskevent, approvalstatus, isbillable FROM timebill WHERE timesheet = '${header.timesheetId}'`,
 	);
 	return { ...header, existingEntries: rows.map(normalizeExistingEntry) };
 };
@@ -135,12 +135,13 @@ const byDateThenName = (left, right) =>
 	left.projectName.localeCompare(right.projectName) ||
 	left.taskName.localeCompare(right.taskName);
 
-const describeEntry = ({ id, date, minutes, memo, customer, caseTaskEvent }, projectNames, taskNames) => ({
+const describeEntry = ({ id, date, minutes, memo, customer, caseTaskEvent, billable }, projectNames, taskNames) => ({
 	id,
 	date,
 	projectName: projectNames.get(customer) ?? customer,
 	taskName: taskNames.get(caseTaskEvent) ?? caseTaskEvent,
 	hours: formatHours(minutes),
+	billable,
 	memo,
 });
 

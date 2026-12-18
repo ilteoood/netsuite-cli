@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { handlers } from "../bin/netsuite-cli.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { addTimeEntry, fillTimesheet, listTimesheet, retractTimesheet, submitTimesheet } from "../src/timesheet.mjs";
 import { escapedPage, fixture } from "./support/netsuite-pages.mjs";
@@ -17,6 +18,7 @@ const entryRow = (overrides = {}) => ({
 	item: "71",
 	casetaskevent: "2001",
 	approvalstatus: "1",
+	isbillable: "F",
 	...overrides,
 });
 
@@ -435,10 +437,17 @@ test("fillTimesheet leaves the existing entries in place when NetSuite refuses a
 	);
 });
 
-test("listTimesheet names the project and task of every entry, ordered by date", async () => {
+test("listTimesheet names the project and task of every entry and says whether it is billable, ordered by date", async () => {
 	const client = clientWith({
 		entries: [
-			entryRow({ id: "901", entrydate: "2026-11-17", hours: "8", memo: "WebPortal", casetaskevent: "2002" }),
+			entryRow({
+				id: "901",
+				entrydate: "2026-11-17",
+				hours: "8",
+				memo: "WebPortal",
+				casetaskevent: "2002",
+				isbillable: "T",
+			}),
 			entryRow({ id: "902", entrydate: "2026-11-18", customer: "1240" }),
 			entryRow({ id: "900", customer: "1240" }),
 		],
@@ -459,6 +468,7 @@ test("listTimesheet names the project and task of every entry, ordered by date",
 						projectName: "Internal Tools",
 						taskName: "Internal Project Task",
 						hours: "7:30",
+						billable: false,
 						memo: "Delivery",
 					},
 					{
@@ -467,6 +477,7 @@ test("listTimesheet names the project and task of every entry, ordered by date",
 						projectName: "Acme Platform",
 						taskName: "Task 2",
 						hours: "8:00",
+						billable: true,
 						memo: "WebPortal",
 					},
 					{
@@ -475,6 +486,7 @@ test("listTimesheet names the project and task of every entry, ordered by date",
 						projectName: "Internal Tools",
 						taskName: "Internal Project Task",
 						hours: "7:30",
+						billable: false,
 						memo: "Delivery",
 					},
 				],
@@ -505,6 +517,7 @@ test("listTimesheet keeps the id of a project the week does not offer and report
 						projectName: "9999",
 						taskName: "Internal Project Task",
 						hours: "7:30",
+						billable: false,
 						memo: "Delivery",
 					},
 				],
@@ -532,6 +545,30 @@ test("listTimesheet reads the timesheet record once", async () => {
 	await listTimesheet(client, weekStart);
 
 	assert.equal(client.calls.filter(({ query }) => query?.includes("FROM timesheet")).length, 1);
+});
+
+test("timesheet list prints whether each entry is billable", async (t) => {
+	const printed = [];
+	t.mock.method(process.stdout, "write", (text) => printed.push(text));
+	const client = clientWith({
+		entries: [
+			entryRow({ casetaskevent: "2002", isbillable: "T" }),
+			entryRow({ id: "502", entrydate: "2026-11-17", customer: "1240" }),
+		],
+	});
+	try {
+		await handlers["timesheet list"]({ client, globals: {}, flags: { week: weekStart } });
+	} finally {
+		t.mock.restoreAll();
+	}
+
+	assert.deepStrictEqual(printed.join("").split("\n"), [
+		"Date        Project         Task                   Hours  Billable  Memo",
+		"2026-11-16  Acme Platform   Task 2                 7:30   yes       Delivery",
+		"2026-11-17  Internal Tools  Internal Project Task  7:30   no        Delivery",
+		"15:00 in the week of 2026-11-16",
+		"",
+	]);
 });
 
 test("submitTimesheet submits a week that holds entries with memos", async () => {

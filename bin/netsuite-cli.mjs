@@ -261,6 +261,7 @@ const TIMESHEET_COLUMNS = [
 	{ header: "Project", value: (entry) => entry.projectName },
 	{ header: "Task", value: (entry) => entry.taskName },
 	{ header: "Hours", value: (entry) => entry.hours },
+	{ header: "Billable", value: (entry) => (entry.billable ? "yes" : "no") },
 	{ header: "Memo", value: (entry) => entry.memo },
 ];
 
