@@ -75,6 +75,7 @@ The next sign-in needs `netsuite-cli login <url>` again from a fresh profile, be
 | `vacations balance` | Show the annual leave remaining in a year          |
 | `vacations report`  | Show every leave pot of the Leave Report           |
 | `vacations create`  | Create a vacation request                          |
+| `vacations cancel`  | Cancel a vacation request                          |
 | `timesheet list`    | List the entries of one week of the timesheet      |
 | `timesheet fill`    | Fill a week of the timesheet with one project      |
 | `timesheet add`     | Add one row to the timesheet of a date             |
@@ -224,6 +225,26 @@ Created Annual Leave 2027-01-11 → 2027-01-15 (id 80003)
 ```
 
 The new request is created with status `Approval Requested`. Use `--reference "…"` to set its name explicitly.
+
+### `vacations cancel`
+
+Cancels one absence of the signed-in employee. `--id` is required and takes the id that `vacations list` prints.
+
+```bash
+netsuite-cli vacations cancel --id 80003
+```
+
+```text
+Cancelled Annual Leave 2027-01-11 → 2027-01-15 (id 80003)
+```
+
+The command presses the cancel button that NetSuite shows on the absence page, so the absence goes through the same approval workflow as a cancel in the web UI, then reads the status back:
+
+- A request still `Approval Requested` becomes `Cancelled`.
+- An `Approved` absence becomes `Cancel Requested` and goes back to the approver, who must confirm it: `Asked to cancel … (id 80002): Cancel Requested, the approver must confirm`.
+- An absence that is already `Cancelled` or `Cancel Requested` is left alone and printed as `Already cancelled: …` or `Already asked to cancel: …`.
+
+A rejected request and a company `Bank Holiday` are refused. `--dry-run` prints the button it would press (`Would press "Cancel Request" on … , now Approved`) and changes nothing. When the page offers no cancel button, or the status has not changed after the press, the command fails with exit 2 and names the absence; check it in the NetSuite web UI.
 
 ### `timesheet list`
 

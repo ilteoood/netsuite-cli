@@ -2,10 +2,10 @@
 import { Command, CommanderError, Option } from "commander";
 import { format } from "date-fns/format";
 import { parseISO } from "date-fns/parseISO";
-import { createAbsence, listAbsences } from "../src/absences.mjs";
+import { cancelAbsence, createAbsence, listAbsences } from "../src/absences.mjs";
 import { clearCache, SESSION_CACHE_PATH } from "../src/cache.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
-import { resolveActivity, resolveLeaveType } from "../src/labels.mjs";
+import { CANCELLED, resolveActivity, resolveLeaveType } from "../src/labels.mjs";
 import { fetchLeaveBalance } from "../src/leave-balance.mjs";
 import { fetchLeaveReport } from "../src/leave-report.mjs";
 import { formatJson, formatTable } from "../src/output.mjs";
@@ -58,6 +58,13 @@ const commands = {
 			},
 			memo: { type: "string", value: "<text>", description: "Memo" },
 			reference: { type: "string", value: "<text>", description: "Reference (default: type and dates)" },
+		},
+	},
+	"vacations cancel": {
+		summary: "Cancel a vacation request (an approved one goes back to the approver)",
+		flags: {
+			id: { type: "string", value: "<id>", required: true, description: 'Absence id, as "vacations list" prints it' },
+			"dry-run": { type: "boolean", description: "Show the cancel button NetSuite offers and press nothing" },
 		},
 	},
 	"timesheet list": {
@@ -365,6 +372,15 @@ const writeReport = (globals, report, { dryRun = false } = {}) =>
 		return `${dryRun ? "Plan:" : "Wrote"} ${counts}, ${weekLine(report)}`;
 	});
 
+export const cancelLine = ({ id, reference, statusId, statusLabel, changed, dryRun, button }) => {
+	const subject = `${reference} (id ${id})`;
+	if (dryRun) return `Would press "${button}" on ${subject}, now ${statusLabel}`;
+	const cancelled = statusId === CANCELLED;
+	if (!changed)
+		return cancelled ? `Already cancelled: ${subject}` : `Already asked to cancel: ${subject}, ${statusLabel}`;
+	return cancelled ? `Cancelled ${subject}` : `Asked to cancel ${subject}: ${statusLabel}, the approver must confirm`;
+};
+
 export const handlers = {
 	login: async ({ globals, flags, signIn = loginThroughBrowser }) => {
 		if (globals.cookieFile !== null) {
@@ -467,6 +483,10 @@ export const handlers = {
 			reference: flags.reference,
 		});
 		emit(globals, created, () => `Created ${created.reference} (id ${created.id})`);
+	},
+	"vacations cancel": async ({ client, globals, flags }) => {
+		const outcome = await cancelAbsence(client, { id: flags.id, dryRun: flags.dryRun === true });
+		emit(globals, outcome, () => cancelLine(outcome));
 	},
 	"profile export": async ({ globals, flags }) => {
 		const { archive, bytes } = await exportProfile({ archivePath: flags.path });

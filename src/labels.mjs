@@ -27,6 +27,7 @@ export const LEAVE_TYPES = {
 };
 
 export const ANNUAL_LEAVE_TYPE = "84";
+export const BANK_HOLIDAY_TYPE = "85";
 
 export const APPROVAL_STATUSES = {
 	1: "Approved",

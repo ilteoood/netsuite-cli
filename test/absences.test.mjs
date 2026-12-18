@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ABSENCE_QUERY, createAbsence, currentEmployeeId, EMPLOYEE_ID_QUERY, listAbsences } from "../src/absences.mjs";
+import {
+	ABSENCE_QUERY,
+	cancelAbsence,
+	createAbsence,
+	currentEmployeeId,
+	EMPLOYEE_ABSENCE_QUERY,
+	EMPLOYEE_ID_QUERY,
+	listAbsences,
+	RESOLVE_PATH,
+	workflowButtonsOf,
+} from "../src/absences.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { weekStartOf } from "../src/schedule.mjs";
 
@@ -305,4 +315,214 @@ test("createAbsence refuses a range that ends before it starts", async () => {
 			return true;
 		},
 	);
+});
+
+const SEP = "\u0005";
+const PAGE_PATH = "/app/common/custom/custrecordentry.nl?rectype=257&id=10&compid=TEST";
+const buttonsPage = (value) =>
+	`<html><input name="workflowbuttons" id="workflowbuttons" type="hidden" onChange="f(this, 'workflowbuttons', '');" value="${value}"></html>`;
+const cancelButtons = [
+	"custpageworkflow247",
+	"Cancel Request",
+	"247",
+	"9001",
+	"custpageworkflow245",
+	"Reinsert",
+	"245",
+	"9001",
+];
+
+const cancelClient = ({
+	statuses = ["2", "5"],
+	typeId = "84",
+	page = buttonsPage(cancelButtons.join(SEP)),
+	resolved,
+} = {}) => {
+	const calls = { queries: [], forms: [], pages: [] };
+	const reads = [...statuses];
+	return {
+		calls,
+		suiteql: async (query) => {
+			calls.queries.push(query);
+			if (query.includes("FROM timesheet")) return [{ employee: "4242" }];
+			const status = reads.length > 1 ? reads.shift() : reads[0];
+			return status === null
+				? []
+				: [absenceRow({ custrecord_ct_hr_approvalstatus: status, custrecord_ct_hr_ext_leaveabsencetype: typeId })];
+		},
+		form: async (path, fields) => {
+			calls.forms.push({ path, fields });
+			return resolved ?? JSON.stringify({ result: PAGE_PATH, id: 1 });
+		},
+		text: async (path) => {
+			calls.pages.push(path);
+			return page;
+		},
+	};
+};
+
+test("workflowButtonsOf reads the buttons of the hidden field, decoding entities", () => {
+	const page = buttonsPage(
+		["custpageworkflow1", "Cancel &amp; Notify", "11", "77", "custpageworkflow2", "Reinsert", "12", "77"].join(SEP),
+	);
+
+	assert.deepStrictEqual(workflowButtonsOf(page), [
+		{ name: "custpageworkflow1", label: "Cancel & Notify", actionId: "11", instanceId: "77" },
+		{ name: "custpageworkflow2", label: "Reinsert", actionId: "12", instanceId: "77" },
+	]);
+});
+
+test("workflowButtonsOf finds no button on a page without the field or with an empty one", () => {
+	assert.deepStrictEqual([workflowButtonsOf("<html></html>"), workflowButtonsOf(buttonsPage(""))], [[], []]);
+});
+
+test("cancelAbsence presses the cancel button of a pending request and reads the status back", async () => {
+	const client = cancelClient();
+
+	const outcome = await cancelAbsence(client, { id: "10" });
+
+	const pressed = new URL(client.calls.pages[1], "https://example.invalid");
+	assert.deepStrictEqual(
+		{
+			outcome,
+			resolve: { path: client.calls.forms[0].path, params: JSON.parse(client.calls.forms[0].fields.jrparams) },
+			pagesRead: client.calls.pages[0],
+			pressed: {
+				path: pressed.pathname,
+				rectype: pressed.searchParams.get("rectype"),
+				id: pressed.searchParams.get("id"),
+				button: pressed.searchParams.get("workflowbutton"),
+				instance: pressed.searchParams.get("workflowbuttoninstanceid"),
+			},
+			absenceQueries: client.calls.queries.filter((query) => query === EMPLOYEE_ABSENCE_QUERY("4242", "10")).length,
+		},
+		{
+			outcome: {
+				id: "10",
+				reference: "Annual Leave 2026-12-28 → 2026-12-31",
+				statusId: "5",
+				statusLabel: "Cancelled",
+				changed: true,
+				button: "Cancel Request",
+			},
+			resolve: { path: RESOLVE_PATH, params: ["RECORD", "customrecord_ct_hr_extendedtimeentry", "10", null] },
+			pagesRead: PAGE_PATH,
+			pressed: {
+				path: "/app/common/custom/custrecordentry.nl",
+				rectype: "257",
+				id: "10",
+				button: "247",
+				instance: "9001",
+			},
+			absenceQueries: 2,
+		},
+	);
+});
+
+test("cancelAbsence reports an approved absence that NetSuite sends back to the approver", async () => {
+	const outcome = await cancelAbsence(cancelClient({ statuses: ["1", "4"] }), { id: "10" });
+
+	assert.deepStrictEqual(
+		{ statusLabel: outcome.statusLabel, changed: outcome.changed },
+		{ statusLabel: "Cancel Requested", changed: true },
+	);
+});
+
+test("cancelAbsence with dryRun names the button and presses nothing", async () => {
+	const client = cancelClient({ statuses: ["1"] });
+
+	const outcome = await cancelAbsence(client, { id: "10", dryRun: true });
+
+	assert.deepStrictEqual(
+		{ outcome, pages: client.calls.pages },
+		{
+			outcome: {
+				id: "10",
+				reference: "Annual Leave 2026-12-28 → 2026-12-31",
+				statusId: "1",
+				statusLabel: "Approved",
+				changed: false,
+				dryRun: true,
+				button: "Cancel Request",
+			},
+			pages: [PAGE_PATH],
+		},
+	);
+});
+
+test("cancelAbsence leaves an absence that is already cancelled or awaiting its cancel alone", async () => {
+	const cancelled = cancelClient({ statuses: ["5"] });
+	const requested = cancelClient({ statuses: ["4"] });
+
+	const outcomes = [await cancelAbsence(cancelled, { id: "10" }), await cancelAbsence(requested, { id: "10" })];
+
+	assert.deepStrictEqual(
+		{
+			outcomes: outcomes.map(({ statusLabel, changed }) => ({ statusLabel, changed })),
+			touched: [...cancelled.calls.forms, ...cancelled.calls.pages, ...requested.calls.forms, ...requested.calls.pages],
+		},
+		{
+			outcomes: [
+				{ statusLabel: "Cancelled", changed: false },
+				{ statusLabel: "Cancel Requested", changed: false },
+			],
+			touched: [],
+		},
+	);
+});
+
+const refusedBeforeAnyPage = async (options, id, pattern) => {
+	const client = cancelClient(options);
+	await assert.rejects(cancelAbsence(client, { id }), (error) => {
+		assert.ok(error instanceof UsageError);
+		assert.match(error.message, pattern);
+		return true;
+	});
+	assert.deepStrictEqual([...client.calls.forms, ...client.calls.pages], []);
+	return client;
+};
+
+test("cancelAbsence refuses an id that is not a number before reading NetSuite", async () => {
+	const client = await refusedBeforeAnyPage({}, "10; DROP", /numeric id/);
+	assert.deepStrictEqual(client.calls.queries, []);
+});
+
+test("cancelAbsence refuses an absence the signed-in employee does not have", async () => {
+	await refusedBeforeAnyPage({ statuses: [null] }, "10", /no absence with id 10/);
+});
+
+test("cancelAbsence refuses a company bank holiday and a rejected request", async () => {
+	await refusedBeforeAnyPage({ statuses: ["1"], typeId: "85" }, "10", /Bank Holiday/);
+	await refusedBeforeAnyPage({ statuses: ["3"] }, "10", /is Rejected, so there is nothing to cancel/);
+});
+
+test("cancelAbsence fails without pressing when the page offers no cancel button", async () => {
+	const client = cancelClient({ page: buttonsPage(["custpageworkflow245", "Reinsert", "245", "9001"].join(SEP)) });
+
+	await assert.rejects(cancelAbsence(client, { id: "10" }), (error) => {
+		assert.ok(error instanceof NetsuiteError);
+		assert.match(error.message, /no cancel button on absence 10 \(Approval Requested\); its buttons: "Reinsert"/);
+		return true;
+	});
+	assert.strictEqual(client.calls.pages.length, 1);
+});
+
+test("cancelAbsence fails when the status has not changed after the press", async () => {
+	const client = cancelClient({ statuses: ["2", "2"] });
+
+	await assert.rejects(cancelAbsence(client, { id: "10" }), (error) => {
+		assert.ok(error instanceof NetsuiteError);
+		assert.match(error.message, /ran "Cancel Request" on absence 10, but it is still Approval Requested/);
+		return true;
+	});
+});
+
+test("cancelAbsence fails when NetSuite does not resolve the record page", async () => {
+	const client = cancelClient({ resolved: "<html>Error</html>" });
+
+	await assert.rejects(
+		cancelAbsence(client, { id: "10" }),
+		(error) => error instanceof NetsuiteError && /address of the page of absence 10/.test(error.message),
+	);
+	assert.deepStrictEqual(client.calls.pages, []);
 });

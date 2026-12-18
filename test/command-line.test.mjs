@@ -9,6 +9,7 @@ import {
 	absenceRangeOf,
 	balanceLines,
 	buildProgram,
+	cancelLine,
 	errorReport,
 	handlers,
 	potColumns,
@@ -722,5 +723,40 @@ test("potColumns shows the unit only when a pot is counted in hours", () => {
 	assert.deepStrictEqual(
 		[headers([{ unit: "days" }]).includes("Unit"), headers([{ unit: "days" }, { unit: "hours" }]).slice(0, 3)],
 		[false, ["Pot", "Period", "Unit"]],
+	);
+});
+
+test("the parser sends the id and the dry run of vacations cancel", async () => {
+	const [command] = await parse(["vacations", "cancel", "--id", "80002", "--dry-run"]);
+	assert.deepStrictEqual(
+		{ key: command.key, flags: command.flags },
+		{ key: "vacations cancel", flags: { id: "80002", dryRun: true } },
+	);
+});
+
+test("the binary names the missing --id of vacations cancel", () => {
+	const result = run("vacations", "cancel");
+	assert.deepStrictEqual({ status: result.status, names: /--id <id>/.test(result.stderr) }, { status: 1, names: true });
+});
+
+test("cancelLine says what happened to the request", () => {
+	const base = { id: "80002", reference: "Annual Leave 2026-12-28 → 2026-12-31", button: "Cancel Request" };
+	const cancelled = { ...base, statusId: "5", statusLabel: "Cancelled" };
+	const requested = { ...base, statusId: "4", statusLabel: "Cancel Requested" };
+	assert.deepStrictEqual(
+		[
+			cancelLine({ ...cancelled, changed: true }),
+			cancelLine({ ...requested, changed: true }),
+			cancelLine({ ...cancelled, changed: false }),
+			cancelLine({ ...requested, changed: false }),
+			cancelLine({ ...base, statusId: "1", statusLabel: "Approved", changed: false, dryRun: true }),
+		],
+		[
+			"Cancelled Annual Leave 2026-12-28 → 2026-12-31 (id 80002)",
+			"Asked to cancel Annual Leave 2026-12-28 → 2026-12-31 (id 80002): Cancel Requested, the approver must confirm",
+			"Already cancelled: Annual Leave 2026-12-28 → 2026-12-31 (id 80002)",
+			"Already asked to cancel: Annual Leave 2026-12-28 → 2026-12-31 (id 80002), Cancel Requested",
+			'Would press "Cancel Request" on Annual Leave 2026-12-28 → 2026-12-31 (id 80002), now Approved',
+		],
 	);
 });
