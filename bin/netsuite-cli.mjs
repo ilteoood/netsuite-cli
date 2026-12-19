@@ -2,7 +2,7 @@
 import { Command, CommanderError, Option } from "commander";
 import { format } from "date-fns/format";
 import { parseISO } from "date-fns/parseISO";
-import { createAbsence, listAbsences } from "../src/absences.mjs";
+import { createAbsence, listAbsences, listTeamAbsences } from "../src/absences.mjs";
 import { clearCache, SESSION_CACHE_PATH } from "../src/cache.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { resolveActivity, resolveLeaveType } from "../src/labels.mjs";
@@ -31,6 +31,8 @@ const commands = {
 		flags: {
 			from: { type: "string", value: "<date>", description: "First day of the range, YYYY-MM-DD (default: today)" },
 			to: { type: "string", value: "<date>", description: "Last day of the range, YYYY-MM-DD (default: none)" },
+			team: { type: "boolean", description: "List the other employees your role can read, without your own" },
+			types: { type: "boolean", description: "With --team, also show the leave type" },
 		},
 	},
 	"vacations balance": {
@@ -256,6 +258,11 @@ const VACATION_COLUMNS = [
 	{ header: "Id", value: (vacation) => vacation.id },
 ];
 
+export const teamVacationColumns = (types) => [
+	{ header: "Employee", value: (vacation) => vacation.employee },
+	...VACATION_COLUMNS.filter(({ header }) => header !== "Id" && (types || header !== "Type")),
+];
+
 const TIMESHEET_COLUMNS = [
 	{ header: "Date", value: (entry) => entry.date },
 	{ header: "Project", value: (entry) => entry.projectName },
@@ -389,7 +396,13 @@ export const handlers = {
 		write(globals, tasks, TASK_COLUMNS);
 	},
 	"vacations list": async ({ client, globals, flags }) => {
-		write(globals, await listAbsences(client, absenceRangeOf(flags)), VACATION_COLUMNS);
+		const range = absenceRangeOf(flags);
+		if (flags.team) {
+			const types = flags.types === true;
+			write(globals, await listTeamAbsences(client, { ...range, types }), teamVacationColumns(types));
+			return;
+		}
+		write(globals, await listAbsences(client, range), VACATION_COLUMNS);
 	},
 	"vacations balance": async ({ client, globals, flags }) => {
 		const year = isoYear(flags.year) ?? String(new Date().getFullYear());

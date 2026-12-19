@@ -1,3 +1,4 @@
+import { SIGNED_IN_EMPLOYEE } from "./employee.mjs";
 import { NetsuiteError, UsageError } from "./errors.mjs";
 
 const PROJECTS_FIELD = "custpage_filtered_projects";
@@ -57,7 +58,7 @@ const closestChoices = (choices, query) =>
 
 export const readWeekHeader = async (client, weekStart) => {
 	const timesheets = await client.suiteql(
-		`SELECT id, employee, custrecord_timesheetsubmitted FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD')`,
+		`SELECT id, employee, custrecord_timesheetsubmitted FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD') AND employee IN (${SIGNED_IN_EMPLOYEE})`,
 	);
 	if (timesheets.length === 0) {
 		throw new UsageError(

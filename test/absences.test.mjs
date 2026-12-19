@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ABSENCE_QUERY, createAbsence, currentEmployeeId, EMPLOYEE_ID_QUERY, listAbsences } from "../src/absences.mjs";
+import { ABSENCE_QUERY, createAbsence, currentEmployeeId, listAbsences, listTeamAbsences } from "../src/absences.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { weekStartOf } from "../src/schedule.mjs";
 
@@ -110,13 +110,78 @@ test("listAbsences reads the entries with one SuiteQL query", async () => {
 				"custrecord_ct_hr_ext_hours_dur",
 			].map((field) => new RegExp(field).test(client.queries[0])),
 			hasNoIdFilter: !/WHERE id/.test(client.queries[0]),
+			readsOnlyTheSignedInEmployee: client.queries[0].endsWith(
+				"WHERE custrecord_ct_hr_lap_employeeid IN (BUILTIN.NAMED_GROUP('employee', 'me'))",
+			),
 		},
 		{
 			queries: [ABSENCE_QUERY],
 			readsFromTheTimeEntryTable: true,
 			selectsEveryField: [true, true, true, true, true, true],
 			hasNoIdFilter: true,
+			readsOnlyTheSignedInEmployee: true,
 		},
+	);
+});
+
+const teamRow = ({ employee, ...overrides }) => {
+	const { custrecord_ct_hr_ext_leaveabsencetype, ...row } = absenceRow(overrides);
+	return { ...row, employee };
+};
+
+test("listTeamAbsences reads the other employees and leaves the leave type in NetSuite", async () => {
+	const client = clientReturning([teamRow({ id: "41", employee: "Ada Example" })]);
+	const rows = await listTeamAbsences(client, { from, to: null });
+
+	assert.deepStrictEqual(
+		{ queries: client.queries, rows },
+		{
+			queries: [
+				"SELECT id, TO_CHAR(custrecord_ct_hr_absencestartdate2, 'YYYY-MM-DD') AS startdate, TO_CHAR(custrecord_ct_hr_absenceenddate2, 'YYYY-MM-DD') AS enddate, custrecord_ct_hr_approvalstatus, custrecord_ct_hr_ext_days_dur, custrecord_ct_hr_ext_hours_dur, BUILTIN.DF(custrecord_ct_hr_lap_employeeid) AS employee FROM customrecord_ct_hr_extendedtimeentry WHERE custrecord_ct_hr_lap_employeeid NOT IN (BUILTIN.NAMED_GROUP('employee', 'me'))",
+			],
+			rows: [
+				{
+					employee: "Ada Example",
+					id: "41",
+					startDate: "2026-12-28",
+					endDate: "2026-12-31",
+					statusId: "2",
+					statusLabel: "Approval Requested",
+					days: 4,
+					hours: 32,
+				},
+			],
+		},
+	);
+});
+
+test("listTeamAbsences reads the leave type only when asked", async () => {
+	const client = clientReturning([{ ...absenceRow({ id: "41" }), employee: "Ada Example" }]);
+	const [row] = await listTeamAbsences(client, { from, to: null, types: true });
+
+	assert.deepStrictEqual(
+		{
+			selectsTheType: client.queries[0].startsWith("SELECT id, custrecord_ct_hr_ext_leaveabsencetype, TO_CHAR("),
+			type: { typeId: row.typeId, typeLabel: row.typeLabel },
+		},
+		{ selectsTheType: true, type: { typeId: "84", typeLabel: "Annual Leave" } },
+	);
+});
+
+test("listTeamAbsences sorts by start date and then by employee, and applies the same range", async () => {
+	const rows = await listTeamAbsences(
+		clientReturning([
+			teamRow({ id: "50", employee: "Cy Example", startdate: "2026-12-01", enddate: "2026-12-02" }),
+			teamRow({ id: "51", employee: "Ben Example", startdate: "2026-11-20", enddate: "2026-11-20" }),
+			teamRow({ id: "52", employee: "Ada Example", startdate: "2026-12-01", enddate: "2026-12-01" }),
+			teamRow({ id: "53", employee: "Ada Example", custrecord_ct_hr_approvalstatus: "5" }),
+			teamRow({ id: "54", employee: "Ada Example", startdate: "2026-11-02", enddate: "2026-11-09" }),
+		]),
+		{ from, to: null },
+	);
+	assert.deepStrictEqual(
+		rows.map((row) => row.id),
+		["51", "52", "50"],
 	);
 });
 
@@ -280,7 +345,12 @@ test("currentEmployeeId reads the employee of the current week's timesheet", asy
 
 	assert.deepStrictEqual(
 		{ employeeId: await currentEmployeeId(client), queries: client.calls.queries },
-		{ employeeId: "4242", queries: [EMPLOYEE_ID_QUERY(weekStartOf())] },
+		{
+			employeeId: "4242",
+			queries: [
+				`SELECT employee FROM timesheet WHERE startdate = TO_DATE('${weekStartOf()}', 'YYYY-MM-DD') AND employee IN (BUILTIN.NAMED_GROUP('employee', 'me'))`,
+			],
+		},
 	);
 });
 

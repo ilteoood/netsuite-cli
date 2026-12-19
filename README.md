@@ -124,7 +124,7 @@ A project that offers no task in the current week fails with a usage error namin
 
 ### `vacations list`
 
-Lists the vacations visible to the signed-in user that overlap a date range, sorted by start date. Cancelled requests are omitted. By default the range starts today and has no end, so the list shows what is upcoming. `--from` and `--to` set the first and last day. An absence that crosses a bound, such as one from 26 December to 1 January, is listed in full.
+Lists the vacations of the signed-in employee that overlap a date range, sorted by start date. Cancelled requests are omitted. By default the range starts today and has no end, so the list shows what is upcoming. `--from` and `--to` set the first and last day. An absence that crosses a bound, such as one from 26 December to 1 January, is listed in full.
 
 ```bash
 netsuite-cli vacations list
@@ -155,6 +155,18 @@ netsuite-cli --json vacations list
 		"hours": "32"
 	}
 ]
+```
+
+`--team` lists the other employees whose leave your role can read, for example the people you manage, and leaves your own out. Rows are sorted by start date and then by name. The leave type stays in NetSuite unless `--types` is given, because a type such as sick leave is more private than the dates. A role that reads only its own leave gets an empty list.
+
+```bash
+netsuite-cli vacations list --team --to 2027-01-31
+```
+
+```text
+Employee     Start       End         Status    Days
+Ada Example  2026-12-29  2026-12-31  Approved  3
+Ben Example  2027-01-04  2027-01-04  Approved  1
 ```
 
 ### `vacations balance`
