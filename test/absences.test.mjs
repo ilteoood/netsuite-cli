@@ -148,10 +148,20 @@ test("an id that is not in the label table prints as the id", async () => {
 
 const ABSENCE_PATH = "/services/rest/record/v1/customrecord_ct_hr_extendedtimeentry";
 
-const writeClient = ({ absences = [], employees = [{ employee: "4242" }], location = `${ABSENCE_PATH}/9001` } = {}) => {
-	const calls = { queries: [], posts: [] };
+const writeClient = ({
+	absences = [],
+	employees = [{ employee: "4242" }],
+	location = `${ABSENCE_PATH}/9001`,
+	stored,
+} = {}) => {
+	const calls = { queries: [], posts: [], reads: [] };
 	return {
 		calls,
+		request: async (path) => {
+			calls.reads.push(path);
+			if (stored instanceof Error) throw stored;
+			return stored ?? { ...calls.posts[0].body, custrecord_ct_hr_ext_days_dur: 0.5 };
+		},
 		suiteql: async (query) => {
 			calls.queries.push(query);
 			return query.includes("FROM timesheet") ? employees : absences;
@@ -215,6 +225,102 @@ test("createAbsence uses an explicit reference verbatim and defaults the end dat
 			endDate: client.calls.posts[0].body.custrecord_ct_hr_absenceenddate2,
 		},
 		{ reference: "Easter break", name: "Easter break", endDate: "2027-04-14" },
+	);
+});
+
+const boxesOf = (body) =>
+	["start", "end"].flatMap((day) =>
+		["full", "half"].map((part) => body[`custrecord_ct_hr_ext${day}date${part}dayabs`]),
+	);
+
+test("createAbsence sends no day boxes and reads nothing back for whole days", async () => {
+	const client = writeClient();
+
+	const created = await createAbsence(client, { ...request, endDate: "2027-04-16" });
+
+	assert.deepStrictEqual(
+		{ created, boxes: boxesOf(client.calls.posts[0].body), reads: client.calls.reads },
+		{
+			created: { id: "9001", reference: "Annual Leave 2027-04-14 → 2027-04-16" },
+			boxes: [undefined, undefined, undefined, undefined],
+			reads: [],
+		},
+	);
+});
+
+test("createAbsence files a half day the way the absence form stores it", async () => {
+	const filed = [];
+	for (const flags of [
+		{ halfStart: true },
+		{ halfEnd: true },
+		{ endDate: "2027-04-16", halfStart: true },
+		{ endDate: "2027-04-16", halfEnd: true },
+		{ endDate: "2027-04-16", halfStart: true, halfEnd: true },
+	]) {
+		const client = writeClient();
+		const created = await createAbsence(client, { ...request, ...flags });
+		filed.push([created.reference, ...boxesOf(client.calls.posts[0].body)]);
+	}
+
+	assert.deepStrictEqual(filed, [
+		["Annual Leave 2027-04-14 (half day)", false, true, false, false],
+		["Annual Leave 2027-04-14 (half day)", false, true, false, false],
+		["Annual Leave 2027-04-14 (half day) → 2027-04-16", false, true, true, false],
+		["Annual Leave 2027-04-14 → 2027-04-16 (half day)", true, false, false, true],
+		["Annual Leave 2027-04-14 (half day) → 2027-04-16 (half day)", false, true, false, true],
+	]);
+});
+
+test("createAbsence reads a half day back and returns the days NetSuite counted", async () => {
+	const client = writeClient();
+
+	const created = await createAbsence(client, { ...request, halfStart: true });
+	const pending = await createAbsence(
+		writeClient({
+			stored: {
+				custrecord_ct_hr_extstartdatehalfdayabs: true,
+				custrecord_ct_hr_extstartdatefulldayabs: false,
+				custrecord_ct_hr_ext_days_dur: null,
+			},
+		}),
+		{ ...request, halfStart: true },
+	);
+
+	assert.deepStrictEqual(
+		{ created, reads: client.calls.reads, pendingDays: pending.days },
+		{
+			created: { id: "9001", reference: "Annual Leave 2027-04-14 (half day)", days: 0.5 },
+			reads: [`${ABSENCE_PATH}/9001`],
+			pendingDays: null,
+		},
+	);
+});
+
+test("createAbsence fails when NetSuite stored a half day as something else", async () => {
+	const client = writeClient({
+		stored: { custrecord_ct_hr_extstartdatefulldayabs: true, custrecord_ct_hr_extenddatefulldayabs: true },
+	});
+
+	await assert.rejects(createAbsence(client, { ...request, halfStart: true }), (error) => {
+		assert.ok(error instanceof NetsuiteError);
+		assert.strictEqual(
+			error.message,
+			"NetSuite filed absence 9001 and notified the approver, but not as asked: it holds start full yes, start half no, end full yes, end half no; the request was start full no, start half yes, end full no, end half no. Fix it in NetSuite.",
+		);
+		return true;
+	});
+	assert.strictEqual(client.calls.posts.length, 1);
+});
+
+test("createAbsence names the filed absence when it cannot be read back", async () => {
+	const client = writeClient({ stored: new NetsuiteError("NetSuite GET failed with HTTP 403.", { status: 403 }) });
+
+	await assert.rejects(
+		createAbsence(client, { ...request, halfEnd: true }),
+		(error) =>
+			error instanceof NetsuiteError &&
+			error.status === 403 &&
+			error.message.includes("filed absence 9001 and notified the approver, but the CLI could not read it back"),
 	);
 });
 

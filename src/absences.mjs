@@ -53,9 +53,57 @@ export const currentEmployeeId = async (client) => {
 	);
 };
 
+const START_FULL = "custrecord_ct_hr_extstartdatefulldayabs";
+const START_HALF = "custrecord_ct_hr_extstartdatehalfdayabs";
+const END_FULL = "custrecord_ct_hr_extenddatefulldayabs";
+const END_HALF = "custrecord_ct_hr_extenddatehalfdayabs";
+const DAY_BOXES = {
+	[START_FULL]: "start full",
+	[START_HALF]: "start half",
+	[END_FULL]: "end full",
+	[END_HALF]: "end half",
+};
+
+// The four boxes of the absence form. NetSuite keeps a single half day on the start date only, with
+// both boxes of the end date clear.
+const dayBoxes = ({ singleDay, halfStart, halfEnd }) =>
+	singleDay
+		? { [START_FULL]: false, [START_HALF]: true, [END_FULL]: false, [END_HALF]: false }
+		: { [START_FULL]: !halfStart, [START_HALF]: halfStart, [END_FULL]: !halfEnd, [END_HALF]: halfEnd };
+
+const describeBoxes = (boxes) =>
+	Object.entries(DAY_BOXES)
+		.map(([field, label]) => `${label} ${boxes[field] === true ? "yes" : "no"}`)
+		.join(", ");
+
+const referenceOf = ({ label, startDate, endDate, singleDay, halfStart, halfEnd }) => {
+	if (singleDay && (halfStart || halfEnd)) return `${label} ${startDate} (half day)`;
+	const half = (isHalf) => (isHalf ? " (half day)" : "");
+	return `${label} ${startDate}${half(halfStart)} → ${endDate}${half(halfEnd)}`;
+};
+
+const readBack = async (client, id, sent) => {
+	let stored;
+	try {
+		stored = await client.request(`/services/rest/record/v1/${ABSENCE_RECORD}/${id}`);
+	} catch (error) {
+		throw new NetsuiteError(
+			`NetSuite filed absence ${id} and notified the approver, but the CLI could not read it back to check its half days. Check it in NetSuite.`,
+			{ status: error.status ?? null, detail: error.detail ?? error.message },
+		);
+	}
+	if (Object.keys(sent).some((field) => (stored?.[field] === true) !== sent[field])) {
+		throw new NetsuiteError(
+			`NetSuite filed absence ${id} and notified the approver, but not as asked: it holds ${describeBoxes(stored ?? {})}; the request was ${describeBoxes(sent)}. Fix it in NetSuite.`,
+		);
+	}
+	const days = Number(stored.custrecord_ct_hr_ext_days_dur);
+	return stored.custrecord_ct_hr_ext_days_dur !== null && Number.isFinite(days) && days > 0 ? days : null;
+};
+
 export const createAbsence = async (
 	client,
-	{ typeId, typeLabel, startDate, endDate = startDate, memo = "", reference },
+	{ typeId, typeLabel, startDate, endDate = startDate, memo = "", reference, halfStart = false, halfEnd = false },
 ) => {
 	if (endDate < startDate) {
 		throw new UsageError(`The end date ${endDate} is before the start date ${startDate}.`);
@@ -69,7 +117,11 @@ export const createAbsence = async (
 		);
 	}
 
-	const name = reference ?? `${typeLabel ?? labelOf(LEAVE_TYPES, typeId)} ${startDate} → ${endDate}`;
+	const singleDay = startDate === endDate;
+	const half = halfStart || halfEnd;
+	const boxes = half ? dayBoxes({ singleDay, halfStart, halfEnd }) : {};
+	const label = typeLabel ?? labelOf(LEAVE_TYPES, typeId);
+	const name = reference ?? referenceOf({ label, startDate, endDate, singleDay, halfStart, halfEnd });
 	const { headers } = await client.requestRaw(`/services/rest/record/v1/${ABSENCE_RECORD}`, {
 		method: "POST",
 		body: {
@@ -81,10 +133,12 @@ export const createAbsence = async (
 			custrecord_ct_hr_memo2: memo,
 			custrecord_ct_hr_approvalstatus: { id: APPROVAL_REQUESTED },
 			custrecord_ct_hr_islapsubmitted: true,
+			...boxes,
 		},
 	});
 	const id = headers.get("location")?.split("/").filter(Boolean).pop();
 	if (!id)
 		throw new NetsuiteError("NetSuite accepted the absence but returned no Location header, so its id is unknown.");
-	return { id, reference: name };
+	if (!half) return { id, reference: name };
+	return { id, reference: name, days: await readBack(client, id, boxes) };
 };
