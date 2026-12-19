@@ -43,7 +43,7 @@ test("fetchProjectChoices reads the captured page in its own order", async () =>
 			timesheetId: fixture.timesheetId,
 			employeeId: fixture.employeeId,
 			projects: capturedProjects,
-			query: `SELECT id, employee, custrecord_timesheetsubmitted FROM timesheet WHERE startdate = TO_DATE('${fixture.week}', 'YYYY-MM-DD')`,
+			query: `SELECT id, employee, custrecord_timesheetsubmitted FROM timesheet WHERE startdate = TO_DATE('${fixture.week}', 'YYYY-MM-DD') AND employee IN (BUILTIN.NAMED_GROUP('employee', 'me'))`,
 			path: `/app/accounting/transactions/time/weeklytimebill.nl?id=${fixture.timesheetId}&whence=&e=T`,
 		},
 	);

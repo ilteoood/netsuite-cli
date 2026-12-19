@@ -1,3 +1,4 @@
+import { SIGNED_IN_EMPLOYEE } from "./employee.mjs";
 import { NetsuiteError, UsageError } from "./errors.mjs";
 import { APPROVAL_REQUESTED, APPROVAL_STATUSES, CANCELLED, LEAVE_TYPES, labelOf } from "./labels.mjs";
 import { weekStartOf } from "./schedule.mjs";
@@ -7,10 +8,10 @@ const ABSENCE_RECORD = "customrecord_ct_hr_extendedtimeentry";
 const ABSENCE_COLUMNS =
 	"id, custrecord_ct_hr_ext_leaveabsencetype, TO_CHAR(custrecord_ct_hr_absencestartdate2, 'YYYY-MM-DD') AS startdate, TO_CHAR(custrecord_ct_hr_absenceenddate2, 'YYYY-MM-DD') AS enddate, custrecord_ct_hr_approvalstatus, custrecord_ct_hr_ext_days_dur, custrecord_ct_hr_ext_hours_dur";
 
-export const ABSENCE_QUERY = `SELECT ${ABSENCE_COLUMNS} FROM ${ABSENCE_RECORD}`;
+export const ABSENCE_QUERY = `SELECT ${ABSENCE_COLUMNS} FROM ${ABSENCE_RECORD} WHERE custrecord_ct_hr_lap_employeeid IN (${SIGNED_IN_EMPLOYEE})`;
 
 export const EMPLOYEE_ID_QUERY = (weekStart) =>
-	`SELECT employee FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD')`;
+	`SELECT employee FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD') AND employee IN (${SIGNED_IN_EMPLOYEE})`;
 
 export const EMPLOYEE_ABSENCES_QUERY = (employeeId) =>
 	`SELECT ${ABSENCE_COLUMNS} FROM ${ABSENCE_RECORD} WHERE custrecord_ct_hr_lap_employeeid = '${employeeId}'`;

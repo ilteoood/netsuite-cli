@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ABSENCE_QUERY, createAbsence, currentEmployeeId, EMPLOYEE_ID_QUERY, listAbsences } from "../src/absences.mjs";
+import { ABSENCE_QUERY, createAbsence, currentEmployeeId, listAbsences } from "../src/absences.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { weekStartOf } from "../src/schedule.mjs";
 
@@ -110,12 +110,16 @@ test("listAbsences reads the entries with one SuiteQL query", async () => {
 				"custrecord_ct_hr_ext_hours_dur",
 			].map((field) => new RegExp(field).test(client.queries[0])),
 			hasNoIdFilter: !/WHERE id/.test(client.queries[0]),
+			readsOnlyTheSignedInEmployee: client.queries[0].endsWith(
+				"WHERE custrecord_ct_hr_lap_employeeid IN (BUILTIN.NAMED_GROUP('employee', 'me'))",
+			),
 		},
 		{
 			queries: [ABSENCE_QUERY],
 			readsFromTheTimeEntryTable: true,
 			selectsEveryField: [true, true, true, true, true, true],
 			hasNoIdFilter: true,
+			readsOnlyTheSignedInEmployee: true,
 		},
 	);
 });
@@ -280,7 +284,12 @@ test("currentEmployeeId reads the employee of the current week's timesheet", asy
 
 	assert.deepStrictEqual(
 		{ employeeId: await currentEmployeeId(client), queries: client.calls.queries },
-		{ employeeId: "4242", queries: [EMPLOYEE_ID_QUERY(weekStartOf())] },
+		{
+			employeeId: "4242",
+			queries: [
+				`SELECT employee FROM timesheet WHERE startdate = TO_DATE('${weekStartOf()}', 'YYYY-MM-DD') AND employee IN (BUILTIN.NAMED_GROUP('employee', 'me'))`,
+			],
+		},
 	);
 });
 

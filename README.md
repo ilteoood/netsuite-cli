@@ -124,7 +124,7 @@ A project that offers no task in the current week fails with a usage error namin
 
 ### `vacations list`
 
-Lists the vacations visible to the signed-in user that overlap a date range, sorted by start date. Cancelled requests are omitted. By default the range starts today and has no end, so the list shows what is upcoming. `--from` and `--to` set the first and last day. An absence that crosses a bound, such as one from 26 December to 1 January, is listed in full.
+Lists the vacations of the signed-in employee that overlap a date range, sorted by start date. Cancelled requests are omitted. By default the range starts today and has no end, so the list shows what is upcoming. `--from` and `--to` set the first and last day. An absence that crosses a bound, such as one from 26 December to 1 January, is listed in full.
 
 ```bash
 netsuite-cli vacations list
