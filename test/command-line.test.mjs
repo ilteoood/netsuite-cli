@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
 	absenceRangeOf,
 	balanceLines,
+	billableOf,
 	buildProgram,
 	cancelLine,
 	errorReport,
@@ -108,6 +109,42 @@ test("the parser reads a flag value as a value and not as a global flag", async 
 		"--memo=--json",
 	]);
 	assert.strictEqual(command.flags.memo, "--json");
+});
+
+test("the parser sends the billable kind of timesheet fill and add", async () => {
+	const fill = ["timesheet", "fill", "--project", "Acme", "--task", "Web", "--hours", "8"];
+	const add = ["timesheet", "add", "--date", "2026-11-12", "--project", "Acme", "--task", "Web", "--hours", "8"];
+	const parsed = await Promise.all(
+		[fill, [...fill, "--kind", "billable"], add, [...add, "--kind", "non-billable"]].map(parse),
+	);
+
+	assert.deepStrictEqual(
+		parsed.map(([command]) => command.flags.kind),
+		[undefined, "billable", undefined, "non-billable"],
+	);
+});
+
+test("billableOf leaves billable to NetSuite without a kind and refuses an unknown one", () => {
+	assert.deepStrictEqual(
+		{
+			values: [undefined, "billable", "non-billable"].map(billableOf),
+			unknown: ["maybe", "toString"].map((kind) => {
+				try {
+					billableOf(kind);
+					return "accepted";
+				} catch (error) {
+					return error instanceof UsageError && error.message;
+				}
+			}),
+		},
+		{
+			values: [undefined, true, false],
+			unknown: [
+				'--kind takes billable or non-billable, not "maybe"',
+				'--kind takes billable or non-billable, not "toString"',
+			],
+		},
+	);
 });
 
 test("the parser keeps the boolean flags out until they are given", async () => {

@@ -77,7 +77,9 @@ const assertWeekEditable = ({ timesheetId, alreadySubmitted }) => {
 	}
 };
 
-const createEntry = (client, timesheetId, employeeId, entry) =>
+const netsuiteBillableOverride = (billable) => (billable === undefined ? {} : { isBillable: billable });
+
+const createEntry = (client, timesheetId, employeeId, entry, billable) =>
 	client.request(TIMEBILL_PATH, {
 		method: "POST",
 		body: {
@@ -88,16 +90,16 @@ const createEntry = (client, timesheetId, employeeId, entry) =>
 			item: entry.item,
 			caseTaskEvent: entry.caseTaskEvent,
 			memo: entry.memo,
-			isBillable: true,
+			...netsuiteBillableOverride(billable),
 			timesheet: String(timesheetId),
 		},
 	});
 
-const writePlan = async (client, { timesheetId, employeeId, plan }) => {
+const writePlan = async (client, { timesheetId, employeeId, plan, billable }) => {
 	const created = [...plan.create, ...plan.replace.map(({ desired }) => desired)];
 	for (const [index, entry] of created.entries()) {
 		try {
-			await createEntry(client, timesheetId, employeeId, entry);
+			await createEntry(client, timesheetId, employeeId, entry, billable);
 		} catch (error) {
 			throw new NetsuiteError(
 				`NetSuite refused entry ${index + 1} of ${created.length} (${entry.date}): ${error.message} Nothing was removed, so the week can hold the new hours twice. Check it in NetSuite before running again.`,
@@ -119,6 +121,9 @@ const submitWeek = async (client, timesheetId) => {
 		);
 	}
 };
+
+const writtenBillable = (billable, plan) =>
+	billable === undefined || plan.create.length + plan.replace.length === 0 ? {} : { billable };
 
 const countsOf = (plan) => ({
 	create: plan.create.length,
@@ -160,7 +165,7 @@ export const listTimesheet = async (client, weekStart) => {
 };
 
 export const fillTimesheet = async (client, options) => {
-	const { weekStart, project, task, hours, days, activityId, memo, dryRun = false, force = false } = options;
+	const { weekStart, project, task, hours, days, activityId, memo, billable, dryRun = false, force = false } = options;
 	const { timesheetId, employeeId, alreadySubmitted, existingEntries } = await readWeek(client, weekStart);
 	const plan = buildPlan({
 		rows: [weekRow({ weekStart, days, hours, project, task, activityId, memo })],
@@ -172,6 +177,7 @@ export const fillTimesheet = async (client, options) => {
 		timesheetId,
 		...countsOf(plan),
 		totalMinutes: totalMinutesOf([...plan.desired, ...plan.untouched]),
+		...writtenBillable(billable, plan),
 	};
 
 	if (dryRun) return report;
@@ -179,12 +185,12 @@ export const fillTimesheet = async (client, options) => {
 	assertWeekEditable({ timesheetId, alreadySubmitted });
 	assertNoApprovedEntries(plan);
 	assertForced(plan, force);
-	await writePlan(client, { timesheetId, employeeId, plan });
+	await writePlan(client, { timesheetId, employeeId, plan, billable });
 	return report;
 };
 
 export const addTimeEntry = async (client, options) => {
-	const { date, project, task, hours, activityId, memo } = options;
+	const { date, project, task, hours, activityId, memo, billable } = options;
 	const weekStart = weekStartOf(parseISO(date));
 	const { timesheetId, employeeId, alreadySubmitted, existingEntries } = await readWeek(client, weekStart);
 	const plan = buildPlan({
@@ -198,11 +204,12 @@ export const addTimeEntry = async (client, options) => {
 		timesheetId,
 		...countsOf(effectivePlan),
 		totalMinutes: totalMinutesOf([...plan.desired, ...plan.untouched, ...plan.remove]),
+		...writtenBillable(billable, effectivePlan),
 	};
 
 	assertWeekEditable({ timesheetId, alreadySubmitted });
 	assertNoApprovedEntries(effectivePlan);
-	await writePlan(client, { timesheetId, employeeId, plan: effectivePlan });
+	await writePlan(client, { timesheetId, employeeId, plan: effectivePlan, billable });
 	return report;
 };
 

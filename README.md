@@ -310,6 +310,8 @@ Wrote 5 created, 0 replaced, 0 removed, 40:00 in the week of 2026-11-09
 
 Hours are per day and accept decimals or `H:MM`. The default days are Monday to Friday; `--days` takes a comma-separated list such as `mon,tue,wed`. `--memo` defaults to the task name, and `--activity` defaults to `Solution Delivery` (id 71).
 
+The CLI does not set the Billable field of the entries it creates. NetSuite then applies its own value for the project and task, the same one its time entry form starts with, so an entry from the CLI matches one typed on the timesheet page. `--kind billable` or `--kind non-billable` sets the field instead, and the result line then ends with that kind. NetSuite refuses `--kind billable` on a task that does not allow billable time.
+
 Print the plan without writing:
 
 ```bash
@@ -334,7 +336,7 @@ netsuite-cli timesheet add --date 2026-11-12 --project internal --task support -
 Wrote 1 created, 0 replaced, 0 removed, 42:00 in the week of 2026-11-09
 ```
 
-If a row for the same date, project and task already exists with different hours or memo, it is replaced. Other rows are left alone.
+If a row for the same date, project and task already exists with different hours or memo, it is replaced. Other rows are left alone. `--kind` works as it does for `timesheet fill`.
 
 ### `timesheet submit`
 
@@ -401,6 +403,7 @@ An archive that was not produced by this CLI is refused. A profile that is alrea
 - `--project` and `--task` are matched case-insensitively by substring on their names. A name that matches several candidates fails and lists them, so use a longer, more specific name. An unknown name fails and suggests the closest candidates.
 - `timesheet fill` writes one project and task per run. Rows of other projects and tasks are left untouched; rows of the selected project and task on days outside `--days` are removed.
 - `--dry-run` prints the plan and writes nothing.
+- `timesheet fill` and `timesheet add` leave the Billable field to NetSuite unless `--kind` is given. It applies to the entries a run creates: an entry that is already there keeps its value.
 - `timesheet fill` refuses to change or remove existing hours unless `--force` is given; nothing is written in that case.
 - Weeks with approved time entries cannot be changed, even with `--force`.
 - `timesheet submit` requires a memo on every entry of the week that is not already approved before NetSuite accepts the submission; approved leave and bank holidays need none. `timesheet fill` and `timesheet add` store the task name as the memo unless `--memo` is given, and refuse an empty `--memo`.

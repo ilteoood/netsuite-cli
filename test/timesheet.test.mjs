@@ -70,7 +70,6 @@ const addedBody = (tranDate, hours = "7:30") => ({
 	item: "71",
 	caseTaskEvent: "2001",
 	memo: "Delivery",
-	isBillable: true,
 	timesheet: "900",
 });
 
@@ -343,6 +342,62 @@ test("addTimeEntry derives the Monday of a mid-week date", async () => {
 			selectsTheWeek: true,
 			writes: [{ path: "/services/rest/record/v1/timebill", method: "POST", body: addedBody("2026-11-20") }],
 		},
+	);
+});
+
+const billableOutcome = async (clientOptions, options = {}) => {
+	const client = clientWith(clientOptions);
+	const report = await fillTimesheet(client, fillOptions({ days: ["2026-11-16"], ...options }));
+	return { reported: report.billable, bodies: writeCalls(client).map(({ body }) => body) };
+};
+
+test("fillTimesheet leaves the billable field to NetSuite unless a flag is given", async () => {
+	const { reported, bodies } = await billableOutcome();
+
+	assert.deepStrictEqual(
+		{ reported, sendsTheField: bodies.map((body) => "isBillable" in body) },
+		{ reported: undefined, sendsTheField: [false] },
+	);
+});
+
+test("fillTimesheet sends and reports the billable flag it is given", async () => {
+	assert.deepStrictEqual(
+		[await billableOutcome({}, { billable: true }), await billableOutcome({}, { billable: false })],
+		[
+			{ reported: true, bodies: [{ ...addedBody("2026-11-16"), isBillable: true }] },
+			{ reported: false, bodies: [{ ...addedBody("2026-11-16"), isBillable: false }] },
+		],
+	);
+});
+
+test("fillTimesheet reports no billable value when it has nothing to write", async () => {
+	assert.deepStrictEqual(await billableOutcome({ entries: [entryRow()] }, { billable: true }), {
+		reported: undefined,
+		bodies: [],
+	});
+});
+
+test("addTimeEntry sends the billable flag it is given and leaves the field out without one", async () => {
+	const added = async (options) => {
+		const client = clientWith();
+		const report = await addTimeEntry(client, {
+			date: "2026-11-18",
+			project,
+			task,
+			hours: "7:30",
+			activityId: "71",
+			memo: "Delivery",
+			...options,
+		});
+		return { reported: report.billable, bodies: writeCalls(client).map(({ body }) => body) };
+	};
+
+	assert.deepStrictEqual(
+		[await added({}), await added({ billable: false })],
+		[
+			{ reported: undefined, bodies: [addedBody("2026-11-18")] },
+			{ reported: false, bodies: [{ ...addedBody("2026-11-18"), isBillable: false }] },
+		],
 	);
 });
 
