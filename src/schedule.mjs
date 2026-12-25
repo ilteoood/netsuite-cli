@@ -64,6 +64,7 @@ export const normalizeExistingEntry = (row) => ({
 	item: String(row.item ?? ""),
 	caseTaskEvent: String(row.casetaskevent ?? ""),
 	approvalStatus: String(row.approvalstatus ?? ""),
+	billable: row.isbillable === "T",
 });
 
 const entryKey = (entry) => `${entry.date}|${entry.customer}|${entry.caseTaskEvent}`;

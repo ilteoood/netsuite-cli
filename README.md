@@ -272,16 +272,16 @@ A rejected request and a company `Bank Holiday` are refused. `--dry-run` prints 
 
 ### `timesheet list`
 
-Lists every row of one week with the name of its project and task, ordered by date, then the total of the week. `--week` takes the Monday of the week and defaults to the current week.
+Lists every row of one week with the name of its project and task and whether NetSuite holds it as billable, ordered by date, then the total of the week. `--week` takes the Monday of the week and defaults to the current week.
 
 ```bash
 netsuite-cli timesheet list --week 2026-11-09
 ```
 
 ```text
-Date        Project         Task                   Hours  Memo
-2026-11-09  Acme Platform   Task 2                 7:30   WebPortal
-2026-11-10  Internal Tools  Internal Project Task  2:00   Incident review
+Date        Project         Task                   Hours  Billable  Memo
+2026-11-09  Acme Platform   Task 2                 7:30   yes       WebPortal
+2026-11-10  Internal Tools  Internal Project Task  2:00   no        Incident review
 14:30 in the week of 2026-11-09, submitted
 ```
 
@@ -300,6 +300,7 @@ Date        Project         Task                   Hours  Memo
 			"projectName": "Acme Platform",
 			"taskName": "Task 2",
 			"hours": "7:30",
+			"billable": true,
 			"memo": "WebPortal"
 		}
 	]

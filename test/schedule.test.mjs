@@ -33,6 +33,7 @@ const existingEntry = (overrides = {}) =>
 		item: "90",
 		casetaskevent: "2000",
 		approvalstatus: "1",
+		isbillable: "T",
 		...overrides,
 	});
 
@@ -122,8 +123,16 @@ test("normalizeExistingEntry turns a SuiteQL row into a comparable entry", () =>
 			customer: entry.customer,
 			caseTaskEvent: entry.caseTaskEvent,
 			approvalStatus: entry.approvalStatus,
+			billable: entry.billable,
 		},
-		{ date: "2026-11-09", minutes: 480, customer: "1000", caseTaskEvent: "2000", approvalStatus: "1" },
+		{ date: "2026-11-09", minutes: 480, customer: "1000", caseTaskEvent: "2000", approvalStatus: "1", billable: true },
+	);
+});
+
+test("normalizeExistingEntry reads any isbillable other than T as not billable", () => {
+	assert.deepStrictEqual(
+		[existingEntry({ isbillable: "F" }).billable, existingEntry({ isbillable: undefined }).billable],
+		[false, false],
 	);
 });
 

@@ -10,7 +10,7 @@ Use when asked to fill, correct, check, list, submit or retract the NetSuite wee
 
 ## Procedure
 
-1. Read the week first when the question is what is booked: `npx github:ilteoood/netsuite-cli timesheet list --week <monday>` prints one row per entry with its project and task name, the total of the week and whether it is submitted. It writes nothing, and without `--week` it reads the current week.
+1. Read the week first when the question is what is booked: `npx github:ilteoood/netsuite-cli timesheet list --week <monday>` prints one row per entry with its project and task name and whether NetSuite holds it as billable, the total of the week and whether it is submitted. It writes nothing, and without `--week` it reads the current week.
 2. Dry-run the week first. `npx github:ilteoood/netsuite-cli timesheet fill --project <name> --task <name> --hours <hours> --dry-run` prints the plan and writes nothing; add `--week YYYY-MM-DD` (a Monday) for another week.
 3. Fill the week: the same command without `--dry-run`, with `--hours 8` (decimal or `8:00`), writes Monday to Friday. `--days mon,tue,wed` fills only the named days and removes the other weekdays of that same project and task (see Pitfalls). `--memo` overrides the memo (default: the task name), `--activity` picks the service item by label or by id (default `Solution Delivery`, id 71).
 4. Add one row on a single day when the week is not a plain block: `npx github:ilteoood/netsuite-cli timesheet add --date YYYY-MM-DD --project <name> --task <name> --hours <hours>` (+ optional `--memo`, `--activity`). This is how an exception day gets its own project or task, and it has no `--dry-run` and no `--force`.
