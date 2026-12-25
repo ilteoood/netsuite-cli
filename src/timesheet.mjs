@@ -2,7 +2,6 @@ import { parseISO } from "date-fns/parseISO";
 import { resolveIdOrName } from "./absence-labels.mjs";
 import { NetsuiteError, UsageError } from "./errors.mjs";
 import { fetchProjectChoices, fetchTasks } from "./projects.mjs";
-import { readWeekHeader } from "./timesheet-header.mjs";
 import {
 	buildPlan,
 	formatHours,
@@ -12,6 +11,7 @@ import {
 	weekDates,
 	weekStartOf,
 } from "./schedule.mjs";
+import { readWeekHeader } from "./timesheet-header.mjs";
 
 const RECORD_PATH = "/services/rest/record/v1";
 const TIMEBILL_PATH = `${RECORD_PATH}/timebill`;
