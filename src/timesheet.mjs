@@ -148,11 +148,11 @@ const describeEntry = ({ id, date, minutes, memo, customer, caseTaskEvent, billa
 	memo,
 });
 
-export const ACTIVITY_ITEMS = {
-	71: "Solution Delivery",
-};
-
 export const DEFAULT_ACTIVITY = "71";
+
+const ACTIVITY_ITEMS = {
+	[DEFAULT_ACTIVITY]: "Solution Delivery",
+};
 
 export const resolveActivity = (value) => resolveIdOrName(ACTIVITY_ITEMS, value, "activity");
 
