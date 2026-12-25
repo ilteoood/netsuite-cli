@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 import puppeteer from "puppeteer";
 import { BROWSER_PROFILE_DIRECTORY, LOGIN_COOKIE_PATH } from "./cache.mjs";
+import { UsageError } from "./errors.mjs";
 import { rememberLoginCookies, restoreLoginCookies } from "./login-cookies.mjs";
 
 const LOGIN_TIMEOUT_MS = 600_000;
@@ -53,7 +54,7 @@ const readSessionCookies = async (browser) => {
 	try {
 		return await browser.cookies();
 	} catch (error) {
-		throw new Error(
+		throw new UsageError(
 			`The browser closed before the NetSuite session appeared (${error.message}). Run the command again and leave it running until the sign-in completes.`,
 		);
 	}
@@ -61,7 +62,7 @@ const readSessionCookies = async (browser) => {
 
 export const loginForSessionCookie = async (options = {}) => {
 	if (!options.account && !options.loginUrl) {
-		throw new Error(
+		throw new UsageError(
 			'Signing in needs the NetSuite sign-in page when no account is set, because the account is only known once the browser lands on it. Run "netsuite-cli login <url>" once to store it.',
 		);
 	}
@@ -88,7 +89,7 @@ export const loginForSessionCookie = async (options = {}) => {
 			],
 		});
 	} catch (error) {
-		throw new Error(
+		throw new UsageError(
 			/root|sandbox/i.test(error.message)
 				? `The browser could not be started (${error.message}). Set PUPPETEER_DANGEROUS_NO_SANDBOX=true to start Chrome without its sandbox.`
 				: `The browser could not be started (${error.message}). Close every Chrome that uses the login profile and run the command again.`,
@@ -113,7 +114,7 @@ export const loginForSessionCookie = async (options = {}) => {
 			}
 			await setTimeout(POLL_INTERVAL_MS);
 		}
-		throw new Error(
+		throw new UsageError(
 			'No signed-in NetSuite session was captured. Run "netsuite-cli login" to sign in with a browser window, then run the command again.',
 		);
 	} finally {

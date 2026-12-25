@@ -133,7 +133,7 @@ test("the export refuses when there is no browser profile yet", () => {
 	assert.deepStrictEqual(
 		{ status: result.status, stderr: result.stderr },
 		{
-			status: 2,
+			status: 1,
 			stderr:
 				'netsuite-cli: There is no browser profile to export yet. Sign in first with "netsuite-cli login <url>".\n',
 		},
@@ -286,7 +286,7 @@ test("the import refuses an archive that is not a profile archive", () => {
 			hasABrowserProfile: existsSync(join(cacheOf(home), "browser-profile")),
 		},
 		{
-			status: 2,
+			status: 1,
 			stderr: `netsuite-cli: The archive ${archive} is not a netsuite-cli profile archive.\n`,
 			hasABrowserProfile: false,
 		},

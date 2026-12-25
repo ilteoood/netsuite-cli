@@ -11,6 +11,7 @@ const permissionsAreEnforced = process.platform !== "win32" && process.getuid?.(
 const { browserHeaders, loginThroughBrowser, netsuiteUrl, readCookieHeader, resolveCookieHeader, storedLoginUrl } =
 	await import("../src/session.mjs");
 const { clearCache, SESSION_CACHE_PATH } = await import("../src/cache.mjs");
+const { UsageError } = await import("../src/errors.mjs");
 
 test("netsuiteUrl points at the account host", () => {
 	assert.strictEqual(netsuiteUrl("1234567", "/services/rest"), "https://1234567.app.netsuite.com/services/rest");
@@ -145,6 +146,15 @@ test("resolveCookieHeader signs in with the cached account when no login page is
 		globalThis.fetch = originalFetch;
 		if (originalCookie !== undefined) process.env.NETSUITE_COOKIE = originalCookie;
 	}
+});
+test("resolveCookieHeader refuses a cookie given without an account as a usage error", () => {
+	clearCache();
+
+	return assert.rejects(resolveCookieHeader({ cookie: "JSESSIONID=abc" }), (error) => {
+		assert.ok(error instanceof UsageError);
+		assert.match(error.message, /without an account/);
+		return true;
+	});
 });
 
 test("clearCache removes the cache directory and reports whether it existed", () => {

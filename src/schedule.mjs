@@ -2,6 +2,7 @@ import { addDays as addCalendarDays } from "date-fns/addDays";
 import { format } from "date-fns/format";
 import { parseISO } from "date-fns/parseISO";
 import { startOfWeek } from "date-fns/startOfWeek";
+import { UsageError } from "./errors.mjs";
 
 const MINUTES_PER_HOUR = 60;
 const DAYS_IN_WEEK = 7;
@@ -46,8 +47,8 @@ export const buildDesiredEntries = ({ rows, weekStart }) => {
 	for (const entry of entries) {
 		const key = entryKey(entry);
 		if (seen.has(key)) {
-			throw new Error(
-				`The configuration schedules ${entry.label} twice on ${entry.date}. Give each project and task its own row.`,
+			throw new UsageError(
+				`The requested schedule places ${entry.label} twice on ${entry.date}. Give each project and task its own row.`,
 			);
 		}
 		seen.set(key, entry);
@@ -77,7 +78,7 @@ export const buildPlan = ({ rows, weekStart, existingEntries }) => {
 	for (const entry of existingEntries) {
 		const key = entryKey(entry);
 		if (existingByKey.has(key)) {
-			throw new Error(
+			throw new UsageError(
 				`Timesheet ${weekStart} already holds two entries for ${entry.customer} on ${entry.date}. Fix them in NetSuite before filling it again.`,
 			);
 		}
