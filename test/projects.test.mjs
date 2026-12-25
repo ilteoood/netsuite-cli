@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { fetchProjectChoices, fetchTasks, resolveChoice, resolveProjectTasks } from "../src/projects.mjs";
-import { readWeekHeader } from "../src/timesheet.mjs";
+import { readWeekHeader } from "../src/timesheet-header.mjs";
 import { escapedPage, fixture } from "./support/netsuite-pages.mjs";
 
 const capturedProjects = fixture.projects.map(({ id, text }) => ({ id, name: text }));

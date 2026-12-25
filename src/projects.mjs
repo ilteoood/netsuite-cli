@@ -1,5 +1,5 @@
 import { NetsuiteError, UsageError } from "./errors.mjs";
-import { readWeekHeader } from "./timesheet.mjs";
+import { readWeekHeader } from "./timesheet-header.mjs";
 
 const PROJECTS_FIELD = "custpage_filtered_projects";
 const TIMESHEET_PAGE = "/app/accounting/transactions/time/weeklytimebill.nl";

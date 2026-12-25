@@ -43,6 +43,7 @@ import {
 	retractTimesheet,
 	submitTimesheet,
 } from "../src/timesheet.mjs";
+import { readWeekHeader } from "../src/timesheet-header.mjs";
 
 const commands = {
 	"projects list": {
@@ -300,7 +301,9 @@ export const handlers = {
 		emit(globals, { account }, () => `Signed in to ${account} (session cached in ${SESSION_CACHE_PATH})`);
 	},
 	"projects list": async ({ client, globals }) => {
-		const { projects } = await fetchProjectChoices(client, weekStartOf());
+		const weekStart = weekStartOf();
+		const header = await readWeekHeader(client, weekStart);
+		const { projects } = await fetchProjectChoices(client, weekStart, header);
 		write(globals, projects, PROJECT_COLUMNS);
 	},
 	"tasks list": async ({ client, globals, flags }) => {
