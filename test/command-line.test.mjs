@@ -5,19 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { buildProgram, errorReport, handlers } from "../bin/netsuite-cli.mjs";
+import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import {
 	absenceRangeOf,
 	balanceLines,
-	buildProgram,
 	cancelLine,
-	errorReport,
 	halfDaysOf,
-	handlers,
 	potColumns,
 	TEAM_VACATION_COLUMNS,
 	weekDaysOf,
-} from "../bin/netsuite-cli.mjs";
-import { NetsuiteError, UsageError } from "../src/errors.mjs";
+} from "../src/render.mjs";
 
 const binary = fileURLToPath(new URL("../bin/netsuite-cli.mjs", import.meta.url));
 const run = (...argv) => spawnSync(process.execPath, [binary, ...argv], { encoding: "utf8" });
