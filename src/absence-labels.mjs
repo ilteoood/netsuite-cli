@@ -43,10 +43,6 @@ export const APPROVAL_REQUESTED = "2";
 export const CANCEL_REQUESTED = "4";
 export const CANCELLED = "5";
 
-export const ACTIVITY_ITEMS = {
-	71: "Solution Delivery",
-};
-
 export const labelOf = (table, id) => table[id] ?? String(id);
 
 const describe = (entries) => entries.map(([id, label]) => `${id} ${label}`).join(", ");
@@ -71,6 +67,6 @@ const resolveIdOrName = (table, value, what) => {
 	return resolveFrom(table, text, what);
 };
 
-export const resolveLeaveType = (value) => resolveIdOrName(LEAVE_TYPES, value, "leave type");
+export { resolveIdOrName };
 
-export const resolveActivity = (value) => resolveIdOrName(ACTIVITY_ITEMS, value, "activity");
+export const resolveLeaveType = (value) => resolveIdOrName(LEAVE_TYPES, value, "leave type");

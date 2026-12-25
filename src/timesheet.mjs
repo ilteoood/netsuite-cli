@@ -1,6 +1,8 @@
 import { parseISO } from "date-fns/parseISO";
+import { resolveIdOrName } from "./absence-labels.mjs";
+import { SIGNED_IN_EMPLOYEE } from "./employee.mjs";
 import { NetsuiteError, UsageError } from "./errors.mjs";
-import { fetchProjectChoices, fetchTasks, readWeekHeader } from "./projects.mjs";
+import { fetchProjectChoices, fetchTasks } from "./projects.mjs";
 import {
 	buildPlan,
 	formatHours,
@@ -15,6 +17,29 @@ const RECORD_PATH = "/services/rest/record/v1";
 const TIMEBILL_PATH = `${RECORD_PATH}/timebill`;
 const TIMESHEET_PATH = `${RECORD_PATH}/timesheet`;
 const APPROVED_TIMEBILL_STATUS = "3";
+
+export const readWeekHeader = async (client, weekStart) => {
+	const timesheets = await client.suiteql(
+		`SELECT id, employee, custrecord_timesheetsubmitted FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD') AND employee IN (${SIGNED_IN_EMPLOYEE})`,
+	);
+	if (timesheets.length === 0) {
+		throw new UsageError(
+			`No timesheet exists for the week starting ${weekStart}. NetSuite pre-creates every week, so ${weekStart} is probably not a Monday.`,
+		);
+	}
+	if (timesheets.length > 1) {
+		throw new UsageError(
+			`The week starting ${weekStart} has several timesheets for the signed-in employee (${timesheets.map((row) => row.id).join(", ")}), so the CLI cannot choose one.`,
+		);
+	}
+	const [timesheet] = timesheets;
+	return {
+		timesheetId: String(timesheet.id),
+		employeeId: String(timesheet.employee),
+		alreadySubmitted: timesheet.custrecord_timesheetsubmitted === "T",
+	};
+};
+
 const weekRow = ({ weekStart, days, hours, project, task, activityId, memo }) => {
 	const minutes = parseHours(hours);
 	if (!(minutes > 0)) {
@@ -144,6 +169,14 @@ const describeEntry = ({ id, date, minutes, memo, customer, caseTaskEvent, billa
 	billable,
 	memo,
 });
+
+export const ACTIVITY_ITEMS = {
+	71: "Solution Delivery",
+};
+
+export const DEFAULT_ACTIVITY = "71";
+
+export const resolveActivity = (value) => resolveIdOrName(ACTIVITY_ITEMS, value, "activity");
 
 export const listTimesheet = async (client, weekStart) => {
 	const { timesheetId, employeeId, alreadySubmitted, existingEntries } = await readWeek(client, weekStart);

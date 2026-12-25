@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handlers } from "../bin/netsuite-cli.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
-import { addTimeEntry, fillTimesheet, listTimesheet, retractTimesheet, submitTimesheet } from "../src/timesheet.mjs";
+import {
+	addTimeEntry,
+	DEFAULT_ACTIVITY,
+	fillTimesheet,
+	listTimesheet,
+	resolveActivity,
+	retractTimesheet,
+	submitTimesheet,
+} from "../src/timesheet.mjs";
 import { escapedPage, fixture } from "./support/netsuite-pages.mjs";
 
 const weekStart = "2026-11-16";
@@ -754,4 +762,10 @@ test("retractTimesheet keeps the cause of a failure NetSuite never answered", as
 	};
 
 	await assert.rejects(retractTimesheet(offline, weekStart), /NetSuite is unreachable .*fetch failed/);
+});
+
+test("resolveActivity takes the default activity id when the flag is missing", () => {
+	assert.deepStrictEqual(resolveActivity(DEFAULT_ACTIVITY), { id: "71", name: "Solution Delivery" });
+	assert.deepStrictEqual(resolveActivity("71"), { id: "71", name: "Solution Delivery" });
+	assert.deepStrictEqual(resolveActivity("solution"), { id: "71", name: "Solution Delivery" });
 });

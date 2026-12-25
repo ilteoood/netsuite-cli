@@ -1,6 +1,7 @@
-import { currentEmployeeId, employeeAbsences } from "./absences.mjs";
+import { ANNUAL_LEAVE_TYPE, APPROVAL_REQUESTED, APPROVED, CANCEL_REQUESTED } from "./absence-labels.mjs";
+import { employeeAbsences } from "./absences.mjs";
+import { currentEmployeeId } from "./employee.mjs";
 import { NetsuiteError, UsageError } from "./errors.mjs";
-import { ANNUAL_LEAVE_TYPE, APPROVAL_REQUESTED, APPROVED, CANCEL_REQUESTED } from "./labels.mjs";
 
 const BOOKED = new Set([APPROVED, CANCEL_REQUESTED]);
 const PENDING = new Set([APPROVAL_REQUESTED]);

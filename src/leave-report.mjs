@@ -2,7 +2,8 @@ import { format } from "date-fns/format";
 import { isValid } from "date-fns/isValid";
 import { parse } from "date-fns/parse";
 import { parseISO } from "date-fns/parseISO";
-import { currentEmployeeId, RESOLVE_PATH } from "./absences.mjs";
+import { RESOLVE_PATH } from "./client.mjs";
+import { currentEmployeeId } from "./employee.mjs";
 import { NetsuiteError, UsageError } from "./errors.mjs";
 
 const BACKEND_PATH = "/app/site/hosting/scriptlet.nl?";

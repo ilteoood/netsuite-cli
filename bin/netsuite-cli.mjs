@@ -2,10 +2,10 @@
 import { Command, CommanderError, Option } from "commander";
 import { format } from "date-fns/format";
 import { parseISO } from "date-fns/parseISO";
+import { CANCELLED, resolveLeaveType } from "../src/absence-labels.mjs";
 import { absenceIdOf, cancelAbsence, createAbsence, listAbsences, listTeamAbsences } from "../src/absences.mjs";
 import { clearCache, SESSION_CACHE_PATH } from "../src/cache.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
-import { CANCELLED, resolveActivity, resolveLeaveType } from "../src/labels.mjs";
 import { fetchLeaveBalance } from "../src/leave-balance.mjs";
 import { fetchLeaveReport } from "../src/leave-report.mjs";
 import { formatJson, formatTable } from "../src/output.mjs";
@@ -13,7 +13,15 @@ import { exportProfile, importProfile } from "../src/profile.mjs";
 import { fetchProjectChoices, resolveChoice, resolveProjectTasks } from "../src/projects.mjs";
 import { formatHours, weekDates, weekStartOf } from "../src/schedule.mjs";
 import { isNetsuiteLoginUrl, loginThroughBrowser, storedLoginUrl } from "../src/session.mjs";
-import { addTimeEntry, fillTimesheet, listTimesheet, retractTimesheet, submitTimesheet } from "../src/timesheet.mjs";
+import {
+	addTimeEntry,
+	DEFAULT_ACTIVITY,
+	fillTimesheet,
+	listTimesheet,
+	resolveActivity,
+	retractTimesheet,
+	submitTimesheet,
+} from "../src/timesheet.mjs";
 
 const commands = {
 	"projects list": {
@@ -471,7 +479,7 @@ export const handlers = {
 			task,
 			hours: flags.hours,
 			days: weekDaysOf(weekStart, flags.days),
-			activityId: resolveActivity(flags.activity ?? "71").id,
+			activityId: resolveActivity(flags.activity ?? DEFAULT_ACTIVITY).id,
 			memo: flags.memo ?? task.name,
 			dryRun: flags.dryRun,
 			force: flags.force,
@@ -487,7 +495,7 @@ export const handlers = {
 			project,
 			task,
 			hours: flags.hours,
-			activityId: resolveActivity(flags.activity ?? "71").id,
+			activityId: resolveActivity(flags.activity ?? DEFAULT_ACTIVITY).id,
 			memo: flags.memo ?? task.name,
 		});
 		writeReport(globals, report);

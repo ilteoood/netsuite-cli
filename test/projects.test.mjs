@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { fetchProjectChoices, fetchTasks, resolveChoice, resolveProjectTasks } from "../src/projects.mjs";
+import { readWeekHeader } from "../src/timesheet.mjs";
 import { escapedPage, fixture } from "./support/netsuite-pages.mjs";
 
 const capturedProjects = fixture.projects.map(({ id, text }) => ({ id, name: text }));
@@ -9,6 +10,11 @@ const capturedTasks = fixture.tasks.flatMap(({ id: projectId, tasks }) =>
 	tasks.map(({ id, name }) => ({ id, name, projectId })),
 );
 const capturedPage = escapedPage({ custpage_filtered_projects: fixture.projects });
+
+const headerFor = async (client, weekStart = fixture.week) => ({
+	...(await readWeekHeader(client, weekStart)),
+	projects: capturedProjects,
+});
 
 const clientWith = ({ page, tasks = null, rows = [{ id: fixture.timesheetId, employee: fixture.employeeId }] }) => {
 	const calls = { queries: [], paths: [] };
@@ -29,7 +35,7 @@ const clientWith = ({ page, tasks = null, rows = [{ id: fixture.timesheetId, emp
 test("fetchProjectChoices reads the captured page in its own order", async () => {
 	const client = clientWith({ page: capturedPage });
 
-	const choices = await fetchProjectChoices(client, fixture.week);
+	const choices = await fetchProjectChoices(client, fixture.week, await headerFor(client));
 
 	assert.deepStrictEqual(
 		{
@@ -92,13 +98,12 @@ test("a task name shared by several projects resolves under its own project", ()
 test("fetchProjectChoices reports a missing timesheet as a Monday problem", async () => {
 	const client = clientWith({ page: capturedPage, rows: [] });
 
-	await assert.rejects(fetchProjectChoices(client, "2026-11-17"), (error) => {
+	await assert.rejects(readWeekHeader(client, "2026-11-17"), (error) => {
 		assert.ok(error instanceof UsageError);
 		assert.match(error.message, /pre-creates/);
 		assert.match(error.message, /not a Monday/);
 		return true;
 	});
-	assert.deepStrictEqual(client.calls.paths, []);
 });
 
 test("fetchProjectChoices reports the login page as an expired session", async () => {
@@ -106,12 +111,18 @@ test("fetchProjectChoices reports the login page as an expired session", async (
 		page: '<html><body><form action="/app/login/secure/enterpriselogin.nl"></form></body></html>',
 	});
 
-	await assert.rejects(fetchProjectChoices(client, fixture.week), (error) => {
-		assert.ok(error instanceof NetsuiteError);
-		assert.match(error.message, /session has expired/);
-		assert.doesNotMatch(error.message, /offers no projects/);
-		return true;
-	});
+	await assert.rejects(
+		fetchProjectChoices(client, fixture.week, {
+			timesheetId: fixture.timesheetId,
+			employeeId: fixture.employeeId,
+		}),
+		(error) => {
+			assert.ok(error instanceof NetsuiteError);
+			assert.match(error.message, /session has expired/);
+			assert.doesNotMatch(error.message, /offers no projects/);
+			return true;
+		},
+	);
 });
 
 test("fetchProjectChoices reports an empty project list as no projects", async () => {
@@ -119,12 +130,18 @@ test("fetchProjectChoices reports an empty project list as no projects", async (
 		page: escapedPage({ custpage_filtered_projects: [], custpage_filtered_tasks: [] }),
 	});
 
-	await assert.rejects(fetchProjectChoices(client, fixture.week), (error) => {
-		assert.ok(error instanceof UsageError);
-		assert.match(error.message, /offers no projects/);
-		assert.doesNotMatch(error.message, /expired/);
-		return true;
-	});
+	await assert.rejects(
+		fetchProjectChoices(client, fixture.week, {
+			timesheetId: fixture.timesheetId,
+			employeeId: fixture.employeeId,
+		}),
+		(error) => {
+			assert.ok(error instanceof UsageError);
+			assert.match(error.message, /offers no projects/);
+			assert.doesNotMatch(error.message, /expired/);
+			return true;
+		},
+	);
 });
 
 test("resolveChoice resolves one case-insensitive substring match", () => {
