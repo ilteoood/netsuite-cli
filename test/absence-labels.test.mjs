@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { APPROVAL_STATUSES, LEAVE_TYPES, labelOf, resolveLeaveType } from "../src/absence-labels.mjs";
 import { UsageError } from "../src/errors.mjs";
-import { ACTIVITY_ITEMS, APPROVAL_STATUSES, LEAVE_TYPES, labelOf, resolveLeaveType } from "../src/labels.mjs";
 
 test("labelOf reads the table and falls back to the raw id", () => {
 	assert.deepStrictEqual(
 		{
 			leaveType: labelOf(LEAVE_TYPES, "84"),
 			approvalStatus: labelOf(APPROVAL_STATUSES, 5),
-			activityItem: labelOf(ACTIVITY_ITEMS, "71"),
 			unknownLeaveType: labelOf(LEAVE_TYPES, "999"),
 			unknownApprovalStatus: labelOf(APPROVAL_STATUSES, 9),
 		},
 		{
 			leaveType: "Annual Leave",
 			approvalStatus: "Cancelled",
-			activityItem: "Solution Delivery",
 			unknownLeaveType: "999",
 			unknownApprovalStatus: "9",
 		},
@@ -24,7 +22,7 @@ test("labelOf reads the table and falls back to the raw id", () => {
 
 test("the label tables hold the account's own enums", () => {
 	assert.deepStrictEqual(
-		{ leaveTypes: LEAVE_TYPES, approvalStatuses: APPROVAL_STATUSES, activityItems: ACTIVITY_ITEMS },
+		{ leaveTypes: LEAVE_TYPES, approvalStatuses: APPROVAL_STATUSES },
 		{
 			leaveTypes: {
 				83: "Adoptive Leave",
@@ -59,7 +57,6 @@ test("the label tables hold the account's own enums", () => {
 				5: "Cancelled",
 				6: "Request Incomplete",
 			},
-			activityItems: { 71: "Solution Delivery" },
 		},
 	);
 });

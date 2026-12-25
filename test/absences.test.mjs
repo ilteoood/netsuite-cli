@@ -4,13 +4,13 @@ import {
 	ABSENCE_QUERY,
 	cancelAbsence,
 	createAbsence,
-	currentEmployeeId,
 	EMPLOYEE_ABSENCE_QUERY,
 	listAbsences,
 	listTeamAbsences,
-	RESOLVE_PATH,
 	workflowButtonsOf,
 } from "../src/absences.mjs";
+import { RESOLVE_PATH } from "../src/client.mjs";
+import { currentEmployeeId } from "../src/employee.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { weekStartOf } from "../src/schedule.mjs";
 

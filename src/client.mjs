@@ -2,6 +2,7 @@ import { NetsuiteError, UsageError } from "./errors.mjs";
 import { browserHeaders, loginThroughBrowser, netsuiteUrl, resolveCookieHeader } from "./session.mjs";
 
 const SUITEQL_PATH = "/services/rest/query/v1/suiteql";
+export const RESOLVE_PATH = "/app/common/scripting/nlapijsonhandler.nl";
 const SUITEQL_LIMIT = 1000;
 const REQUEST_TIMEOUT_MS = 60_000;
 

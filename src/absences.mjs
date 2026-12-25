@@ -1,6 +1,4 @@
 import { decodeHTMLAttribute } from "entities";
-import { SIGNED_IN_EMPLOYEE } from "./employee.mjs";
-import { NetsuiteError, UsageError } from "./errors.mjs";
 import {
 	APPROVAL_REQUESTED,
 	APPROVAL_STATUSES,
@@ -10,12 +8,12 @@ import {
 	CANCELLED,
 	LEAVE_TYPES,
 	labelOf,
-} from "./labels.mjs";
-import { weekStartOf } from "./schedule.mjs";
+} from "./absence-labels.mjs";
+import { RESOLVE_PATH } from "./client.mjs";
+import { currentEmployeeId, SIGNED_IN_EMPLOYEE } from "./employee.mjs";
+import { NetsuiteError, UsageError } from "./errors.mjs";
 
 const ABSENCE_RECORD = "customrecord_ct_hr_extendedtimeentry";
-
-export const RESOLVE_PATH = "/app/common/scripting/nlapijsonhandler.nl";
 
 const ABSENCE_COLUMNS =
 	"id, custrecord_ct_hr_ext_leaveabsencetype, TO_CHAR(custrecord_ct_hr_absencestartdate2, 'YYYY-MM-DD') AS startdate, TO_CHAR(custrecord_ct_hr_absenceenddate2, 'YYYY-MM-DD') AS enddate, custrecord_ct_hr_approvalstatus, custrecord_ct_hr_ext_days_dur, custrecord_ct_hr_ext_hours_dur";
@@ -27,9 +25,6 @@ const endsBeforeTheRange = (to) =>
 
 export const TEAM_ABSENCE_QUERY = ({ from, to }) =>
 	`SELECT ${ABSENCE_COLUMNS}, BUILTIN.DF(custrecord_ct_hr_lap_employeeid) AS employee FROM ${ABSENCE_RECORD} WHERE custrecord_ct_hr_lap_employeeid NOT IN (${SIGNED_IN_EMPLOYEE}) AND custrecord_ct_hr_approvalstatus != '${CANCELLED}' AND custrecord_ct_hr_absenceenddate2 >= TO_DATE('${from}', 'YYYY-MM-DD')${endsBeforeTheRange(to)}`;
-
-export const EMPLOYEE_ID_QUERY = (weekStart) =>
-	`SELECT employee FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD') AND employee IN (${SIGNED_IN_EMPLOYEE})`;
 
 export const EMPLOYEE_ABSENCES_QUERY = (employeeId) =>
 	`SELECT ${ABSENCE_COLUMNS} FROM ${ABSENCE_RECORD} WHERE custrecord_ct_hr_lap_employeeid = '${employeeId}'`;
@@ -86,17 +81,6 @@ export const listTeamAbsences = async (client, range) => {
 		.sort(
 			(left, right) => left.startDate.localeCompare(right.startDate) || left.employee.localeCompare(right.employee),
 		);
-};
-
-export const currentEmployeeId = async (client) => {
-	const weekStart = weekStartOf();
-	const [row] = await client.suiteql(EMPLOYEE_ID_QUERY(weekStart));
-	if (row === undefined) {
-		throw new UsageError(
-			`No timesheet exists for the week starting ${weekStart}, so the CLI cannot tell which employee is signed in.`,
-		);
-	}
-	return String(row.employee);
 };
 
 const START_FULL = "custrecord_ct_hr_extstartdatefulldayabs";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { RESOLVE_PATH } from "../src/absences.mjs";
+import { RESOLVE_PATH } from "../src/client.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
 import { BALANCE_JOB, datePatternOf, fetchLeaveReport, toReport } from "../src/leave-report.mjs";
 

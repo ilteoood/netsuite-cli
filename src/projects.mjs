@@ -1,5 +1,5 @@
-import { SIGNED_IN_EMPLOYEE } from "./employee.mjs";
 import { NetsuiteError, UsageError } from "./errors.mjs";
+import { readWeekHeader } from "./timesheet.mjs";
 
 const PROJECTS_FIELD = "custpage_filtered_projects";
 const TIMESHEET_PAGE = "/app/accounting/transactions/time/weeklytimebill.nl";
@@ -56,30 +56,8 @@ const closestChoices = (choices, query) =>
 		.slice(0, 3)
 		.map(({ project }) => project);
 
-export const readWeekHeader = async (client, weekStart) => {
-	const timesheets = await client.suiteql(
-		`SELECT id, employee, custrecord_timesheetsubmitted FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD') AND employee IN (${SIGNED_IN_EMPLOYEE})`,
-	);
-	if (timesheets.length === 0) {
-		throw new UsageError(
-			`No timesheet exists for the week starting ${weekStart}. NetSuite pre-creates every week, so ${weekStart} is probably not a Monday.`,
-		);
-	}
-	if (timesheets.length > 1) {
-		throw new UsageError(
-			`The week starting ${weekStart} has several timesheets for the signed-in employee (${timesheets.map((row) => row.id).join(", ")}), so the CLI cannot choose one.`,
-		);
-	}
-	const [timesheet] = timesheets;
-	return {
-		timesheetId: String(timesheet.id),
-		employeeId: String(timesheet.employee),
-		alreadySubmitted: timesheet.custrecord_timesheetsubmitted === "T",
-	};
-};
-
-export const fetchProjectChoices = async (client, weekStart, header = null) => {
-	const { timesheetId, employeeId } = header ?? (await readWeekHeader(client, weekStart));
+export const fetchProjectChoices = async (client, weekStart, header) => {
+	const { timesheetId, employeeId } = header;
 	const html = await client.text(`${TIMESHEET_PAGE}?id=${timesheetId}&whence=&e=T`);
 	const projects = decodeOptions(html, PROJECTS_FIELD)?.map((project) => choice(project.id, project.text)) ?? null;
 	if (!projects) {
@@ -118,7 +96,8 @@ export const resolveChoice = (choices, requested, what) => {
 };
 
 export const resolveProjectTasks = async (client, weekStart, requested) => {
-	const { employeeId, projects } = await fetchProjectChoices(client, weekStart);
+	const header = await readWeekHeader(client, weekStart);
+	const { employeeId, projects } = await fetchProjectChoices(client, weekStart, header);
 	const project = resolveChoice(projects, requested, "project");
 	const tasks = await fetchTasks(client, { weekStart, employeeId });
 	const projectTasks = tasks.filter((task) => task.projectId === project.id);
