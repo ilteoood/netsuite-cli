@@ -109,7 +109,7 @@ test("buildDesiredEntries rejects two rows scheduled on the same day", () => {
 				rows: [rows[0], { ...rows[0], projectName: "Other project" }],
 				weekStart: "2026-11-09",
 			}),
-		/schedules .* twice on 2026-11-09/,
+		/places .* twice on 2026-11-09/,
 	);
 });
 

@@ -97,13 +97,13 @@ const pathExists = async (path) => {
 export const exportProfile = async ({ archivePath, cacheDirectory = CACHE_DIRECTORY } = {}) => {
 	const profileDirectory = join(cacheDirectory, BROWSER_PROFILE_DIRECTORY_NAME);
 	if (!(await pathExists(profileDirectory))) {
-		throw new Error('There is no browser profile to export yet. Sign in first with "netsuite-cli login <url>".');
+		throw new UsageError('There is no browser profile to export yet. Sign in first with "netsuite-cli login <url>".');
 	}
 	await assertProfileIsFree(profileDirectory);
 
 	const archive = archivePathOf(archivePath);
 	if (!(await pathExists(dirname(archive)))) {
-		throw new Error(`The directory ${dirname(archive)} does not exist.`);
+		throw new UsageError(`The directory ${dirname(archive)} does not exist.`);
 	}
 
 	const members = [BROWSER_PROFILE_DIRECTORY_NAME];
@@ -135,7 +135,7 @@ export const importProfile = async ({ archivePath, cacheDirectory = CACHE_DIRECT
 
 	const archive = archivePathOf(archivePath);
 	if (!(await pathExists(archive))) {
-		throw new Error(`There is no archive at ${archive}.`);
+		throw new UsageError(`There is no archive at ${archive}.`);
 	}
 
 	const members = await listArchiveMembers(archive);
@@ -145,10 +145,10 @@ export const importProfile = async ({ archivePath, cacheDirectory = CACHE_DIRECT
 	const isSessionMember = (member) => member === SESSION_FILE_NAME;
 	const isLoginCookieMember = (member) => member === LOGIN_COOKIE_FILE_NAME;
 	if (members.some((member) => !isProfileMember(member) && !isSessionMember(member) && !isLoginCookieMember(member))) {
-		throw new Error(`The archive ${archive} is not a netsuite-cli profile archive.`);
+		throw new UsageError(`The archive ${archive} is not a netsuite-cli profile archive.`);
 	}
 	if (!members.some(isProfileMember)) {
-		throw new Error(`The archive ${archive} holds no browser profile.`);
+		throw new UsageError(`The archive ${archive} holds no browser profile.`);
 	}
 
 	const occupied =

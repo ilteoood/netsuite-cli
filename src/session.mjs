@@ -1,10 +1,12 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { CACHE_DIRECTORY, SESSION_CACHE_PATH } from "./cache.mjs";
+import { NetsuiteError, UsageError } from "./errors.mjs";
 
 const USER_AGENT =
 	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36";
 const SESSION_PROBE_PATH = "/services/rest/query/v1/suiteql";
 const SESSION_PROBE_QUERY = "SELECT id FROM timesheet WHERE id = 1";
+const SESSION_PROBE_TIMEOUT_MS = 60_000;
 
 export const netsuiteUrl = (account, path) => `https://${account}.app.netsuite.com${path}`;
 
@@ -58,15 +60,16 @@ export const probeSession = async (account, cookieHeader) => {
 		method: "POST",
 		headers: { ...browserHeaders(cookieHeader), "content-type": "application/json", prefer: "transient" },
 		body: JSON.stringify({ q: SESSION_PROBE_QUERY }),
+		signal: AbortSignal.timeout(SESSION_PROBE_TIMEOUT_MS),
 	});
 	if (response.status === 200) return true;
 	if (response.status === 401 || response.status === 403) return false;
-	throw new Error(`NetSuite session probe failed with HTTP ${response.status}.`);
+	throw new NetsuiteError(`NetSuite session probe failed with HTTP ${response.status}.`);
 };
 
 const assertSessionIsValid = async (account, cookieHeader) => {
 	if (await probeSession(account, cookieHeader)) return;
-	throw new Error(
+	throw new UsageError(
 		"NetSuite rejected the session cookie (it expired). Copy a fresh Cookie header and retry, or run without one to log in through the browser. Only the JSESSIONID cookie is needed.",
 	);
 };
@@ -98,7 +101,7 @@ export const resolveCookieHeader = async (options = {}) => {
 	const provided = readCookieHeader(sessionOptions);
 	if (provided) {
 		if (!account) {
-			throw new Error(
+			throw new UsageError(
 				'A cookie was given without an account, so there is no host to send it to. Run "netsuite-cli login <url>" and sign in through the browser once instead.',
 			);
 		}

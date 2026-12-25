@@ -1,7 +1,9 @@
-import { NetsuiteError } from "./errors.mjs";
+import { NetsuiteError, UsageError } from "./errors.mjs";
 import { browserHeaders, loginThroughBrowser, netsuiteUrl, resolveCookieHeader } from "./session.mjs";
 
 const SUITEQL_PATH = "/services/rest/query/v1/suiteql";
+const SUITEQL_LIMIT = 1000;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 const parseJson = (responseText) => {
 	try {
@@ -50,6 +52,7 @@ const send = async (session, path, { method = "GET", body, form, headers = {}, a
 				...headers,
 			},
 			...(encoded ? { body: encoded.text } : {}),
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		});
 	} catch (error) {
 		throw new NetsuiteError(
@@ -92,6 +95,7 @@ export const createClient = async ({ cookieFile, cookie, login } = {}) => {
 	try {
 		session = await resolveCookieHeader({ cookieFile, cookie, login });
 	} catch (error) {
+		if (error instanceof UsageError) throw error;
 		throw new NetsuiteError(`NetSuite session unavailable: ${error.message}`);
 	}
 
@@ -100,6 +104,7 @@ export const createClient = async ({ cookieFile, cookie, login } = {}) => {
 		try {
 			fresh = await loginThroughBrowser({ account: session.account, login });
 		} catch (error) {
+			if (error instanceof UsageError) throw error;
 			throw new NetsuiteError(`The browser sign-in failed, so the session is still expired: ${error.message}`);
 		}
 		session.account = fresh.account;
@@ -117,12 +122,19 @@ export const createClient = async ({ cookieFile, cookie, login } = {}) => {
 		(await perform(session, relogin, path, { method: "POST", form: fields, asText: true })).body;
 
 	const suiteql = async (query) => {
-		const { body } = await perform(session, relogin, `${SUITEQL_PATH}?limit=1000`, {
+		const { body } = await perform(session, relogin, `${SUITEQL_PATH}?limit=${SUITEQL_LIMIT}`, {
 			method: "POST",
 			body: { q: query },
 			headers: { prefer: "transient" },
 		});
-		return body?.items ?? [];
+		const items = body?.items ?? [];
+		if (items.length === SUITEQL_LIMIT) {
+			throw new NetsuiteError(
+				`The SuiteQL query returned the ${SUITEQL_LIMIT}-row page limit, so the result may be truncated. Narrow the query before using it.`,
+				{ status: null, detail: query },
+			);
+		}
+		return items;
 	};
 
 	return { account: session.account, form, request, requestRaw, suiteql, text };

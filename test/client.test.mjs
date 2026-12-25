@@ -146,6 +146,21 @@ test("suiteql returns no rows when NetSuite sends no items", async () => {
 	assert.deepStrictEqual(await client.suiteql("SELECT 1"), []);
 });
 
+test("suiteql refuses a result that fills the whole page limit", async () => {
+	const items = Array.from({ length: 1000 }, (_, index) => ({ id: String(index) }));
+	stubFetch([
+		{ status: 200, body: "" },
+		{ status: 200, body: JSON.stringify({ items }) },
+	]);
+	const client = await createClient({ login: countLogins() });
+
+	await assert.rejects(client.suiteql("SELECT id FROM timesheet"), (error) => {
+		assert.ok(error instanceof NetsuiteError);
+		assert.match(error.message, /page limit/);
+		assert.match(error.detail, /SELECT id FROM timesheet/);
+		return true;
+	});
+});
 test("an empty body resolves to null", async () => {
 	stubFetch([
 		{ status: 200, body: "" },
