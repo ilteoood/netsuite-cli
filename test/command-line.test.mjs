@@ -14,6 +14,7 @@ import {
 	halfDaysOf,
 	handlers,
 	potColumns,
+	TEAM_VACATION_COLUMNS,
 	weekDaysOf,
 } from "../bin/netsuite-cli.mjs";
 import { NetsuiteError, UsageError } from "../src/errors.mjs";
@@ -553,6 +554,38 @@ test("the parser sends the range flags of vacations list", async () => {
 	assert.deepStrictEqual(
 		{ key: command.key, flags: command.flags },
 		{ key: "vacations list", flags: { from: "2026-01-01", to: "2026-12-31" } },
+	);
+});
+
+test("the parser sends the team flag of vacations list", async () => {
+	const [command] = await parse(["vacations", "list", "--team"]);
+	assert.deepStrictEqual({ key: command.key, flags: command.flags }, { key: "vacations list", flags: { team: true } });
+});
+
+test("the team table names the employee and shows the leave type", () => {
+	assert.deepStrictEqual(
+		TEAM_VACATION_COLUMNS.map(({ header }) => header),
+		["Employee", "Type", "Start", "End", "Status", "Days"],
+	);
+});
+
+test("vacations list --team reads the other employees and never the signed-in one", async (t) => {
+	const lines = [];
+	t.mock.method(process.stdout, "write", (line) => lines.push(line));
+	const queries = [];
+	const client = { suiteql: async (query) => queries.push(query) && [] };
+	try {
+		await handlers["vacations list"]({ client, globals: { json: true }, flags: { team: true } });
+	} finally {
+		t.mock.restoreAll();
+	}
+	assert.deepStrictEqual(
+		{
+			queries: queries.length,
+			leavesMeOut: queries[0].includes("NOT IN (BUILTIN.NAMED_GROUP('employee', 'me'))"),
+			printed: lines.join(""),
+		},
+		{ queries: 1, leavesMeOut: true, printed: "[]\n" },
 	);
 });
 

@@ -22,6 +22,12 @@ const ABSENCE_COLUMNS =
 
 export const ABSENCE_QUERY = `SELECT ${ABSENCE_COLUMNS} FROM ${ABSENCE_RECORD} WHERE custrecord_ct_hr_lap_employeeid IN (${SIGNED_IN_EMPLOYEE})`;
 
+const endsBeforeTheRange = (to) =>
+	to === null ? "" : ` AND custrecord_ct_hr_absencestartdate2 <= TO_DATE('${to}', 'YYYY-MM-DD')`;
+
+export const TEAM_ABSENCE_QUERY = ({ from, to }) =>
+	`SELECT ${ABSENCE_COLUMNS}, BUILTIN.DF(custrecord_ct_hr_lap_employeeid) AS employee FROM ${ABSENCE_RECORD} WHERE custrecord_ct_hr_lap_employeeid NOT IN (${SIGNED_IN_EMPLOYEE}) AND custrecord_ct_hr_approvalstatus != '${CANCELLED}' AND custrecord_ct_hr_absenceenddate2 >= TO_DATE('${from}', 'YYYY-MM-DD')${endsBeforeTheRange(to)}`;
+
 export const EMPLOYEE_ID_QUERY = (weekStart) =>
 	`SELECT employee FROM timesheet WHERE startdate = TO_DATE('${weekStart}', 'YYYY-MM-DD') AND employee IN (${SIGNED_IN_EMPLOYEE})`;
 
@@ -58,23 +64,39 @@ export const EMPLOYEE_ABSENCE_QUERY = (employeeId, id) =>
 export const employeeAbsences = async (client, employeeId) =>
 	(await client.suiteql(EMPLOYEE_ABSENCES_QUERY(employeeId))).map(toAbsence);
 
+const toTeamAbsence = (row) => ({ employee: String(row.employee ?? ""), ...toAbsence(row) });
+
+const overlapping =
+	({ from, to }) =>
+	(row) =>
+		row.endDate >= from && (to === null || row.startDate <= to) && row.statusId !== CANCELLED;
+
 export const listAbsences = async (client, { from, to }) => {
 	const rows = await client.suiteql(ABSENCE_QUERY);
 	return rows
 		.map(toAbsence)
-		.filter((row) => row.endDate >= from && (to === null || row.startDate <= to) && row.statusId !== CANCELLED)
+		.filter(overlapping({ from, to }))
 		.sort((left, right) => left.startDate.localeCompare(right.startDate));
+};
+
+export const listTeamAbsences = async (client, range) => {
+	const rows = await client.suiteql(TEAM_ABSENCE_QUERY(range));
+	return rows
+		.map(toTeamAbsence)
+		.sort(
+			(left, right) => left.startDate.localeCompare(right.startDate) || left.employee.localeCompare(right.employee),
+		);
 };
 
 export const currentEmployeeId = async (client) => {
 	const weekStart = weekStartOf();
-	const ids = [...new Set((await client.suiteql(EMPLOYEE_ID_QUERY(weekStart))).map((row) => String(row.employee)))];
-	if (ids.length === 1) return ids[0];
-	throw new UsageError(
-		ids.length === 0
-			? `No timesheet exists for the week starting ${weekStart}, so the CLI cannot tell which employee is signed in.`
-			: `The timesheets of the week starting ${weekStart} name several employees (${ids.join(", ")}).`,
-	);
+	const [row] = await client.suiteql(EMPLOYEE_ID_QUERY(weekStart));
+	if (row === undefined) {
+		throw new UsageError(
+			`No timesheet exists for the week starting ${weekStart}, so the CLI cannot tell which employee is signed in.`,
+		);
+	}
+	return String(row.employee);
 };
 
 const START_FULL = "custrecord_ct_hr_extstartdatefulldayabs";

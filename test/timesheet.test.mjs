@@ -603,18 +603,19 @@ test("submitTimesheet submits a week whose only entries without a memo are appro
 	]);
 });
 
-test("submitTimesheet refuses a week where several timesheets are visible", async () => {
+test("submitTimesheet refuses a week with several timesheets for the signed-in employee", async () => {
 	const client = clientWith({
 		timesheets: [
 			{ id: "900", employee: "4242" },
-			{ id: "901", employee: "4243" },
+			{ id: "901", employee: "4242" },
 		],
 		entries: [entryRow()],
 	});
 
 	await assert.rejects(
 		submitTimesheet(client, weekStart),
-		(error) => error instanceof UsageError && /several timesheets \(900, 901\)/.test(error.message),
+		(error) =>
+			error instanceof UsageError && /several timesheets for the signed-in employee \(900, 901\)/.test(error.message),
 	);
 	assert.deepStrictEqual(writes(client), []);
 });

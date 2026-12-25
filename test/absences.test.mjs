@@ -7,6 +7,7 @@ import {
 	currentEmployeeId,
 	EMPLOYEE_ABSENCE_QUERY,
 	listAbsences,
+	listTeamAbsences,
 	RESOLVE_PATH,
 	workflowButtonsOf,
 } from "../src/absences.mjs";
@@ -130,6 +131,62 @@ test("listAbsences reads the entries with one SuiteQL query", async () => {
 			hasNoIdFilter: true,
 			readsOnlyTheSignedInEmployee: true,
 		},
+	);
+});
+
+const teamRow = ({ employee, ...overrides }) => ({ ...absenceRow(overrides), employee });
+
+test("listTeamAbsences reads the other employees with their leave type", async () => {
+	const client = clientReturning([teamRow({ id: "41", employee: "Ada Example" })]);
+	const rows = await listTeamAbsences(client, { from, to: null });
+
+	assert.deepStrictEqual(
+		{ queries: client.queries, rows },
+		{
+			queries: [
+				`SELECT id, custrecord_ct_hr_ext_leaveabsencetype, TO_CHAR(custrecord_ct_hr_absencestartdate2, 'YYYY-MM-DD') AS startdate, TO_CHAR(custrecord_ct_hr_absenceenddate2, 'YYYY-MM-DD') AS enddate, custrecord_ct_hr_approvalstatus, custrecord_ct_hr_ext_days_dur, custrecord_ct_hr_ext_hours_dur, BUILTIN.DF(custrecord_ct_hr_lap_employeeid) AS employee FROM customrecord_ct_hr_extendedtimeentry WHERE custrecord_ct_hr_lap_employeeid NOT IN (BUILTIN.NAMED_GROUP('employee', 'me')) AND custrecord_ct_hr_approvalstatus != '5' AND custrecord_ct_hr_absenceenddate2 >= TO_DATE('${from}', 'YYYY-MM-DD')`,
+			],
+			rows: [
+				{
+					employee: "Ada Example",
+					id: "41",
+					typeId: "84",
+					typeLabel: "Annual Leave",
+					startDate: "2026-12-28",
+					endDate: "2026-12-31",
+					statusId: "2",
+					statusLabel: "Approval Requested",
+					days: 4,
+					hours: 32,
+				},
+			],
+		},
+	);
+});
+
+test("listTeamAbsences asks NetSuite for the rows that start by the end of a bounded range", async () => {
+	const client = clientReturning([]);
+	await listTeamAbsences(client, { from, to: "2027-01-31" });
+
+	assert.ok(
+		client.queries[0].endsWith(
+			`AND custrecord_ct_hr_absenceenddate2 >= TO_DATE('${from}', 'YYYY-MM-DD') AND custrecord_ct_hr_absencestartdate2 <= TO_DATE('2027-01-31', 'YYYY-MM-DD')`,
+		),
+	);
+});
+
+test("listTeamAbsences sorts by start date and then by employee", async () => {
+	const rows = await listTeamAbsences(
+		clientReturning([
+			teamRow({ id: "50", employee: "Cy Example", startdate: "2026-12-01", enddate: "2026-12-02" }),
+			teamRow({ id: "51", employee: "Ben Example", startdate: "2026-11-20", enddate: "2026-11-20" }),
+			teamRow({ id: "52", employee: "Ada Example", startdate: "2026-12-01", enddate: "2026-12-01" }),
+		]),
+		{ from, to: null },
+	);
+	assert.deepStrictEqual(
+		rows.map((row) => row.id),
+		["51", "52", "50"],
 	);
 });
 

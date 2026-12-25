@@ -67,7 +67,7 @@ export const readWeekHeader = async (client, weekStart) => {
 	}
 	if (timesheets.length > 1) {
 		throw new UsageError(
-			`The week starting ${weekStart} has several timesheets (${timesheets.map((row) => row.id).join(", ")}), so the CLI cannot tell which one is yours.`,
+			`The week starting ${weekStart} has several timesheets for the signed-in employee (${timesheets.map((row) => row.id).join(", ")}), so the CLI cannot choose one.`,
 		);
 	}
 	const [timesheet] = timesheets;
